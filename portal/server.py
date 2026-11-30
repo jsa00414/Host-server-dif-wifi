@@ -13926,7 +13926,8 @@ def send_portal_login_sms(*, client_ip: str, method: str) -> None:
     when = datetime.datetime.now(ZoneInfo("America/New_York")).strftime("%m/%d %I:%M %p ET")
     body = (
         f"ServerManager sign-in from {client_ip or 'unknown'} via {method} at {when}. "
-        f"Not you? Reply LOCK within {PORTAL_LOGIN_COMMAND_SECONDS // 60} min to lock the portal."
+        f"Not you? Reply LOCK within {PORTAL_LOGIN_COMMAND_SECONDS // 60} min to lock the portal. "
+        "HELP for commands."
     )
 
     def _send() -> None:
@@ -13948,6 +13949,13 @@ _login_watch_lock = threading.Lock()
 _login_watch_until = 0.0
 _login_watch_since = 0.0
 _login_watch_running = False
+
+
+def portal_sms_help_text() -> str:
+    return (
+        f"ServerManager: LOCK = end all sessions and block sign-ins {PORTAL_LOCKDOWN_MINUTES} min. "
+        f"HELP or ? = this list. Commands work {PORTAL_LOGIN_COMMAND_SECONDS // 60} min after each sign-in."
+    )
 
 
 def _login_command_loop(dest: str) -> None:
@@ -13974,7 +13982,19 @@ def _login_command_loop(dest: str) -> None:
                     continue
                 if sms_normalize_number(msg.get("from")) != dest:
                     continue
-                if str(msg.get("text") or "").strip().upper() != "LOCK":
+                command = str(msg.get("text") or "").strip().upper()
+                if command in ("HELP", "?", "HELP?"):
+                    try:
+                        sms_gateway_post(
+                            "/send",
+                            {"to": dest, "message": portal_sms_help_text()},
+                            hold=30,
+                            release=False,
+                        )
+                    except Exception:
+                        pass
+                    continue
+                if command != "LOCK":
                     continue
                 portal_lockdown_start("LOCK text from the operator phone")
                 try:
