@@ -1,6 +1,6 @@
 # iPhone SMS and call gateway
 
-A jailbroken iPhone 6s (palera1n, rootless, iOS 15.8.8) acts as the SIM-backed SMS and call gateway for the server.
+A jailbroken iPhone 6s (Dopamine, rootless, iOS 15.8.8) acts as the SIM-backed SMS and call gateway for the server.
 
 ```
 Phone Gateway PWA (sms.vpstruelord.com)
@@ -20,4 +20,6 @@ Phone Gateway PWA (sms.vpstruelord.com)
 - `/root/sms_api_token`, `/root/.ssh/iphone_ed25519`, `/root/iphone-credentials.txt` (all root-only)
 - `iphone-charge-limit.timer` runs `iphone-charge-limit.sh idle` every 30 seconds. USB power stays off until a text, call, hangup, or activity read runs `iphone-charge-limit.sh on`. `iphone-charge-check.timer` runs `charge-check` every 5 hours. If the battery is under 30%, USB power stays on until that next check. `touch /var/lib/iphone-charge/force-on` keeps the port powered. The script does not cut power during DFU, recovery, or palera1n.
 
-The jailbreak is semi-tethered and cannot be made to survive a reboot: palera1n uses the checkm8 bootrom bug, which the phone drops every time it starts. `iphone-rejailbreak.timer` keeps USB power on when the phone is up without the jailbreak, and runs `palera1n -l` by itself once the phone is in DFU. The button hold is still required: hold Power and Home, release Power, keep holding Home until the screen stays black.
+The phone runs Dopamine 2.4.9 (iOS 15.8.8, TrollStore). Dopamine is semi-untethered: after a phone restart, open the Dopamine app and tap Jailbreak, then re-check the gateway. The SMS API daemon and tweak do not survive until that happens.
+
+`iphone-rejailbreak.timer` ran palera1n and is no longer enabled. It does not apply to Dopamine. Keep it disabled.
