@@ -13730,6 +13730,10 @@ def complete_portal_login(
         )
     except Exception:
         pass
+    try:
+        send_portal_login_sms(client_ip=client_ip or "", method=method)
+    except Exception:
+        pass
     return {
         "ok": True,
         "need_code": False,
@@ -13791,6 +13795,10 @@ def complete_portal_login_passkey(
         )
     except Exception:
         pass
+    try:
+        send_portal_login_sms(client_ip=client_ip or "", method="passkey")
+    except Exception:
+        pass
     return {
         "ok": True,
         "need_code": False,
@@ -13824,6 +13832,21 @@ EMAIL_CODE_TTL_SECONDS = int(os.environ.get("EMAIL_CODE_TTL_SECONDS", "600"))
 EMAIL_CODE_COOLDOWN_SECONDS = int(os.environ.get("EMAIL_CODE_COOLDOWN_SECONDS", "45"))
 # Twilio SMS OTP (credentials also fall back to /opt/truemail/.env via sm.twilio_sms).
 SMS_CODE_TO = sm_twilio.to_number()
+PORTAL_LOGIN_SMS_TO = os.environ.get("PORTAL_LOGIN_SMS_TO", "").strip()
+
+
+def send_portal_login_sms(*, client_ip: str, method: str) -> None:
+    if not PORTAL_LOGIN_SMS_TO or not sm_twilio.configured():
+        return
+    import datetime
+    from zoneinfo import ZoneInfo
+
+    when = datetime.datetime.now(ZoneInfo("America/New_York")).strftime("%m/%d %I:%M %p ET")
+    body = (
+        f"ServerManager sign-in from {client_ip or 'unknown'} via {method} at {when}. "
+        "Not you? Lock the panel."
+    )
+    sm_twilio.send_sms(body, to=PORTAL_LOGIN_SMS_TO)
 SMS_CODE_TTL_SECONDS = int(os.environ.get("SMS_CODE_TTL_SECONDS", str(EMAIL_CODE_TTL_SECONDS)))
 SMS_CODE_COOLDOWN_SECONDS = int(
     os.environ.get("SMS_CODE_COOLDOWN_SECONDS", str(EMAIL_CODE_COOLDOWN_SECONDS))
