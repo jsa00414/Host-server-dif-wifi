@@ -10313,6 +10313,29 @@ def sms_gateway_post(path: str, body: dict, *, hold: int = 25, release: bool = T
     return status, payload if isinstance(payload, dict) else {}
 
 
+def sms_gateway_inbox(limit: int = 25) -> dict:
+    """Fetch recent incoming texts from the iPhone (read-only, power handled like a send)."""
+    limit = max(1, min(int(limit), 50))
+    inner = (
+        "ssh -i /root/.ssh/iphone_ed25519 -o IdentitiesOnly=yes -o BatchMode=yes "
+        "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "
+        f"-p 2222 mobile@127.0.0.1 '/var/jb/usr/bin/python3 /var/jb/var/mobile/sms-inbox.py {limit}'"
+    )
+    remote = sms_power_remote(inner, hold=25, release=True)
+    proc = proxmox_ssh(remote, timeout=70)
+    out = (proc.stdout or "").strip()
+    if proc.returncode != 0 or not out:
+        raise RuntimeError((proc.stderr or "phone unreachable").strip()[:200])
+    try:
+        payload = json.loads(out.splitlines()[-1])
+    except (ValueError, IndexError):
+        raise RuntimeError("phone returned invalid json")
+    if isinstance(payload, dict) and payload.get("error"):
+        raise RuntimeError(str(payload["error"])[:200])
+    messages = payload.get("messages") if isinstance(payload, dict) else None
+    return {"messages": messages if isinstance(messages, list) else []}
+
+
 def sms_gateway_status() -> dict:
     remote = (
         f"printf 'health='; curl -s -m 4 {SMS_GATEWAY_URL}/health; echo; "
@@ -21796,6 +21819,14 @@ document.getElementById('f').onsubmit = async (e) => {
                 self._json(200, sms_gateway_activity())
             except Exception as exc:
                 self._json(500, {"ok": False, "error": str(exc)[:200]})
+            return
+        if path == "/api/sms/inbox":
+            if not self._require_auth(api=True):
+                return
+            try:
+                self._json(200, {"ok": True, **sms_gateway_inbox()})
+            except Exception as exc:
+                self._json(200, {"ok": False, "error": str(exc)[:200], "messages": []})
             return
         if path == "/openvpn.html":
             return self._serve_file(STATIC_DIR / "openvpn.html", "text/html; charset=utf-8")

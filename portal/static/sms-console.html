@@ -145,6 +145,13 @@
       </div>
     </section>
 
+    <section id="view-inbox" class="view">
+      <div class="card">
+        <ul id="inboxList" class="list"></ul>
+        <div class="btns"><button id="refreshInbox" class="secondary">Refresh</button></div>
+      </div>
+    </section>
+
     <section id="view-activity" class="view">
       <div class="card">
         <ul id="activityList" class="list"></ul>
@@ -159,6 +166,7 @@
     <div class="inner">
       <button data-view="text" class="active">Text</button>
       <button data-view="call">Call</button>
+      <button data-view="inbox">Inbox</button>
       <button data-view="activity">Activity</button>
     </div>
   </nav>
@@ -200,10 +208,11 @@
     var tabs = document.querySelectorAll("nav button");
     function show(name) {
       Array.prototype.forEach.call(tabs, function (b) { b.classList.toggle("active", b.dataset.view === name); });
-      ["text", "call", "activity"].forEach(function (v) {
+      ["text", "call", "inbox", "activity"].forEach(function (v) {
         $("view-" + v).classList.toggle("active", v === name);
       });
       if (name === "activity") loadActivity();
+      if (name === "inbox") loadInbox();
       try { sessionStorage.setItem("sms-tab", name); } catch (e) {}
     }
     Array.prototype.forEach.call(tabs, function (b) {
@@ -353,6 +362,51 @@
       }).catch(function () { toast("Could not load activity", "err"); });
     }
     $("refreshActivity").addEventListener("click", loadActivity);
+
+    function loadInbox() {
+      var ul = $("inboxList");
+      ul.textContent = "";
+      var wait = document.createElement("li");
+      wait.className = "empty";
+      wait.textContent = "Loading texts from the phone…";
+      ul.appendChild(wait);
+      api("GET", "/api/sms/inbox").then(function (r) {
+        ul.textContent = "";
+        var d = r.data || {};
+        if (d.ok === false) {
+          var err = document.createElement("li");
+          err.className = "empty";
+          err.textContent = d.error || "Could not read texts from the phone";
+          ul.appendChild(err);
+          return;
+        }
+        var msgs = d.messages || [];
+        if (!msgs.length) {
+          var empty = document.createElement("li");
+          empty.className = "empty";
+          empty.textContent = "No incoming texts yet";
+          ul.appendChild(empty);
+          return;
+        }
+        msgs.forEach(function (m) {
+          var li = document.createElement("li");
+          var t = document.createElement("span"); t.className = "t";
+          t.textContent = (m.time || "").replace("T", " ").slice(5, 16);
+          var k = document.createElement("span"); k.className = "k";
+          k.textContent = m.from || "Unknown";
+          var body = document.createElement("span"); body.textContent = m.text || "";
+          li.appendChild(t); li.appendChild(k); li.appendChild(body);
+          ul.appendChild(li);
+        });
+      }).catch(function () {
+        ul.textContent = "";
+        var li = document.createElement("li");
+        li.className = "empty";
+        li.textContent = "Could not load texts";
+        ul.appendChild(li);
+      });
+    }
+    $("refreshInbox").addEventListener("click", loadInbox);
 
     /* ---- boot ---- */
     renderRecents();
