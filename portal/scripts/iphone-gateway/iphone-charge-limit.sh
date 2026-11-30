@@ -69,7 +69,7 @@ remember_port() {
 }
 
 hands_off() {
-  if [ -f "$STATE_DIR/force-on" ]; then
+  if [ -f "$STATE_DIR/force-on" ] || [ -f "$STATE_DIR/needs-jailbreak" ]; then
     return 0
   fi
   if pgrep -x palera1n >/dev/null 2>&1; then

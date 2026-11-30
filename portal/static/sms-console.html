@@ -236,7 +236,12 @@
         var d = r.data || {};
         var ok = d.gateway === "online";
         var b = $("banner");
-        if (d.power === "off") {
+        if (d.jailbreak) {
+          $("status").className = "pill bad";
+          $("statusText").textContent = "Restarted";
+          b.textContent = d.hint || "Hold Power and Home, release Power, and keep holding Home until the screen stays black.";
+          b.className = "banner show";
+        } else if (d.power === "off") {
           $("status").className = "pill sleep";
           $("statusText").textContent = "Asleep";
           b.textContent = "Wakes when you send a text or place a call.";

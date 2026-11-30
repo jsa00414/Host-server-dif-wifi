@@ -10323,7 +10323,8 @@ def sms_gateway_status() -> dict:
         "elif [ -n \"$p\" ] && [ \"$(cat \"$p/disable\" 2>/dev/null)\" = 1 ]; then echo power=off; "
         "else echo power=on; fi; "
         "printf 'reason='; cat /var/lib/iphone-charge/reason 2>/dev/null; echo; "
-        "printf 'battery='; cat /var/lib/iphone-charge/battery 2>/dev/null; echo"
+        "printf 'battery='; cat /var/lib/iphone-charge/battery 2>/dev/null; echo; "
+        "printf 'jailbreak='; cat /var/lib/iphone-charge/needs-jailbreak 2>/dev/null; echo"
     )
     proc = proxmox_ssh(remote, timeout=15)
     out = proc.stdout or ""
@@ -10333,6 +10334,7 @@ def sms_gateway_status() -> dict:
     power = "unknown"
     reason = ""
     battery = ""
+    jailbreak = ""
     for line in out.splitlines():
         if line.startswith("health="):
             health = line.split("=", 1)[1]
@@ -10346,8 +10348,16 @@ def sms_gateway_status() -> dict:
             reason = line.split("=", 1)[1].strip()
         elif line.startswith("battery="):
             battery = line.split("=", 1)[1].strip()
+        elif line.startswith("jailbreak="):
+            jailbreak = line.split("=", 1)[1].strip()
     gateway_ok = '"status": "ok"' in health or '"status":"ok"' in health
-    if reason == "charge" and power != "off":
+    if jailbreak:
+        hint = (
+            "The iPhone restarted, so the jailbreak is off. Hold Power and Home, "
+            "release Power, and keep holding Home until the screen stays black. "
+            "The server finishes palera1n from there."
+        )
+    elif reason == "charge" and power != "off":
         if battery:
             hint = f"Battery was {battery}%. Charging until the next check in about 5 hours."
         else:
@@ -10366,6 +10376,7 @@ def sms_gateway_status() -> dict:
         "power": power,
         "reason": reason,
         "battery": battery,
+        "jailbreak": jailbreak,
         "hint": hint,
     }
 
