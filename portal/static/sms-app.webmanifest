@@ -1,0 +1,31 @@
+{
+  "name": "Phone Gateway",
+  "short_name": "Gateway",
+  "description": "Send texts and place calls through the iPhone gateway on your server",
+  "start_url": "/sms-app.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#06110d",
+  "theme_color": "#06110d",
+  "icons": [
+    {
+      "src": "/static/sms-app-icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/sms-app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/static/sms-app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

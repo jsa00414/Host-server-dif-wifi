@@ -1914,6 +1914,20 @@ GRAFANA_SSO_USER, GRAFANA_SSO_PASS = _load_grafana_admin()
 PROXMOX_SSH_HOST = os.environ.get("PROXMOX_SSH_HOST", PROXMOX_HOST).strip() or PROXMOX_HOST
 PROXMOX_SSH_USER = os.environ.get("PROXMOX_SSH_USER", "root").strip() or "root"
 PROXMOX_SSH_KEY = os.environ.get("PROXMOX_SSH_KEY", "/root/.ssh/id_ed25519").strip() or "/root/.ssh/id_ed25519"
+SMS_PUBLIC_HOST = (
+    os.environ.get("SMS_PUBLIC_HOST", "sms.vpstruelord.com").strip().lower()
+    or "sms.vpstruelord.com"
+)
+SMS_GATEWAY_URL = os.environ.get("SMS_GATEWAY_URL", "http://127.0.0.1:8080").strip().rstrip("/")
+SMS_GATEWAY_TOKEN_FILE = os.environ.get(
+    "SMS_GATEWAY_TOKEN_FILE", "/root/sms_api_token"
+).strip() or "/root/sms_api_token"
+SMS_PHONE_SSH_KEY = os.environ.get(
+    "SMS_PHONE_SSH_KEY", "/root/.ssh/iphone_ed25519"
+).strip() or "/root/.ssh/iphone_ed25519"
+SMS_MAX_MESSAGE_CHARS = 480
+SMS_MIN_CALL_SECONDS = 5
+SMS_MAX_CALL_SECONDS = 60
 PROXMOX_LED_CMD = os.environ.get(
     "PROXMOX_LED_CMD", "/usr/local/sbin/alienware-leds"
 ).strip() or "/usr/local/sbin/alienware-leds"
@@ -10242,6 +10256,96 @@ def proxmox_ssh(remote_cmd: str, timeout: int = 20) -> subprocess.CompletedProce
         text=True,
         timeout=timeout,
     )
+
+
+_SMS_E164 = re.compile(r"^\+[1-9][0-9]{7,14}$")
+_SMS_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+
+
+def sms_normalize_number(raw: object) -> str | None:
+    """Return an E.164 number (assumes +1 for 10/11 digit US numbers) or None."""
+    digits = re.sub(r"[\s().-]", "", str(raw or ""))
+    if re.fullmatch(r"[0-9]{10}", digits):
+        digits = "+1" + digits
+    elif re.fullmatch(r"1[0-9]{10}", digits):
+        digits = "+" + digits
+    return digits if _SMS_E164.match(digits) else None
+
+
+def sms_gateway_post(path: str, body: dict) -> tuple[int, dict]:
+    """POST JSON to the iPhone SMS API via the Proxmox host (never builds a shell string from user data)."""
+    if path not in ("/send", "/call", "/hangup"):
+        raise ValueError("unsupported gateway path")
+    b64 = base64.b64encode(json.dumps(body).encode("utf-8")).decode("ascii")
+    remote = (
+        f"T=$(cat {SMS_GATEWAY_TOKEN_FILE}) && "
+        f"printf %s '{b64}' | base64 -d | "
+        f"curl -sS -m 25 -w '\\n%{{http_code}}' -X POST {SMS_GATEWAY_URL}{path} "
+        "-H \"Authorization: Bearer $T\" -H 'Content-Type: application/json' --data-binary @-"
+    )
+    proc = proxmox_ssh(remote, timeout=35)
+    out = (proc.stdout or "").strip()
+    if proc.returncode != 0 or not out:
+        raise RuntimeError((proc.stderr or "gateway unreachable").strip()[:200])
+    text, _, code = out.rpartition("\n")
+    try:
+        status = int(code.strip())
+    except ValueError:
+        raise RuntimeError("gateway returned an unexpected response")
+    try:
+        payload = json.loads(text) if text.strip() else {}
+    except ValueError:
+        payload = {"error": "gateway returned invalid json"}
+    return status, payload if isinstance(payload, dict) else {}
+
+
+def sms_gateway_status() -> dict:
+    remote = (
+        f"printf 'health='; curl -s -m 4 {SMS_GATEWAY_URL}/health; echo; "
+        "printf 'tunnel='; systemctl is-active iphone-sms-tunnel.service; "
+        "printf 'phone='; idevice_id -l 2>/dev/null | head -1"
+    )
+    proc = proxmox_ssh(remote, timeout=15)
+    out = proc.stdout or ""
+    health = ""
+    tunnel = ""
+    phone = ""
+    for line in out.splitlines():
+        if line.startswith("health="):
+            health = line.split("=", 1)[1]
+        elif line.startswith("tunnel="):
+            tunnel = line.split("=", 1)[1].strip()
+        elif line.startswith("phone="):
+            phone = line.split("=", 1)[1].strip()
+    gateway_ok = '"status": "ok"' in health or '"status":"ok"' in health
+    return {
+        "ok": True,
+        "gateway": "online" if gateway_ok else "offline",
+        "tunnel": tunnel or "unknown",
+        "phone_connected": bool(phone),
+        "hint": (
+            ""
+            if gateway_ok
+            else "Phone API not answering. Plug the iPhone into the Proxmox server and re-run palera1n if it was rebooted."
+        ),
+    }
+
+
+def sms_gateway_activity(limit: int = 40) -> dict:
+    limit = max(1, min(int(limit), 100))
+    remote = (
+        f"ssh -n -i {SMS_PHONE_SSH_KEY} -o IdentitiesOnly=yes -o BatchMode=yes "
+        "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o ConnectTimeout=6 "
+        "-p 2222 mobile@127.0.0.1 "
+        f"'tail -n {limit} /var/jb/var/mobile/sms_api.log 2>/dev/null; "
+        "echo TWEAKLOGSTART; tail -n 20 /var/jb/var/mobile/clsms.log 2>/dev/null'"
+    )
+    proc = proxmox_ssh(remote, timeout=20)
+    text = proc.stdout or ""
+    api_part, _, tweak_part = text.partition("TWEAKLOGSTART")
+    api_lines = [l for l in api_part.splitlines() if l.strip() and "auth missing" not in l][-limit:]
+    tweak_lines = [l for l in tweak_part.splitlines() if l.strip()][-20:]
+    return {"ok": proc.returncode == 0, "api": api_lines, "phone": tweak_lines}
 
 
 def _parse_led_status_line(out: str) -> tuple[str, str]:
@@ -21346,6 +21450,12 @@ class Handler(BaseHTTPRequestHandler):
         self._unauthorized(api=api)
         return False
 
+    def _is_sms_host(self) -> bool:
+        host = str(
+            self.headers.get("X-Forwarded-Host") or self.headers.get("Host") or ""
+        ).split(",")[0].strip().lower()
+        return host.split(":")[0] == SMS_PUBLIC_HOST
+
     def _require_ssh_panel_unlock(self) -> bool:
         """Portal session must have recently re-entered the portal password."""
         tok = parse_session_cookie(self.headers.get("Cookie"))
@@ -21414,7 +21524,7 @@ class Handler(BaseHTTPRequestHandler):
             "/static/sm-network-exit.js",
             # Caddy forward_auth for Grafana SSO (returns 401 itself when logged out).
             "/api/grafana-auth-check",
-        ) or path.startswith("/static/auth-app"):
+        ) or path.startswith("/static/auth-app") or path.startswith("/static/sms-app"):
             pass  # public (/, /login.html serve the sign-in page when logged out)
         elif path.startswith("/static/"):
             # Panel HTML under /static/ requires a session — only auth-app assets
@@ -21583,10 +21693,28 @@ document.getElementById('f').onsubmit = async (e) => {
             self._json(200, {"ok": True})
             return
         if path in ("/", "/index.html"):
+            if self._is_sms_host():
+                if self._is_authed():
+                    return self._serve_file(STATIC_DIR / "sms-console.html", "text/html; charset=utf-8")
+                return self._serve_file(STATIC_DIR / "login.html", "text/html; charset=utf-8")
             if self._is_authed():
                 return self._serve_file(STATIC_DIR / "index.html", "text/html; charset=utf-8")
             # Signed-out root is the login page (canonical URL: /)
             return self._serve_file(STATIC_DIR / "login.html", "text/html; charset=utf-8")
+        if path == "/sms-app.html":
+            return self._serve_file(STATIC_DIR / "sms-console.html", "text/html; charset=utf-8")
+        if path == "/api/sms/status":
+            try:
+                self._json(200, sms_gateway_status())
+            except Exception as exc:
+                self._json(200, {"ok": False, "gateway": "offline", "error": str(exc)[:200]})
+            return
+        if path == "/api/sms/activity":
+            try:
+                self._json(200, sms_gateway_activity())
+            except Exception as exc:
+                self._json(500, {"ok": False, "error": str(exc)[:200]})
+            return
         if path == "/openvpn.html":
             return self._serve_file(STATIC_DIR / "openvpn.html", "text/html; charset=utf-8")
         if path in ("/windows-vpn.html", "/ikev2.html"):
@@ -23147,6 +23275,50 @@ document.getElementById('f').onsubmit = async (e) => {
                 self._json(400, {"ok": False, "error": str(exc)})
             except Exception as exc:
                 self._json(500, {"ok": False, "error": str(exc)})
+            return
+        if path in ("/api/sms/send", "/api/sms/call", "/api/sms/hangup"):
+            if not self._require_auth(api=True):
+                return
+            try:
+                payload = self._read_json()
+                if not isinstance(payload, dict):
+                    raise ValueError("expected a JSON object")
+                action = path.rsplit("/", 1)[1]
+                body: dict = {}
+                if action in ("send", "call"):
+                    number = sms_normalize_number(payload.get("to"))
+                    if number is None:
+                        raise ValueError("Enter a valid phone number, e.g. +12155551234")
+                    body["to"] = number
+                if action == "send":
+                    message = payload.get("message")
+                    if not isinstance(message, str) or not message.strip():
+                        raise ValueError("Message is empty")
+                    if len(message) > SMS_MAX_MESSAGE_CHARS or _SMS_CONTROL.search(message):
+                        raise ValueError(
+                            f"Message must be {SMS_MAX_MESSAGE_CHARS} characters or fewer"
+                        )
+                    body["message"] = message
+                elif action == "call":
+                    try:
+                        seconds = int(payload.get("seconds", 20))
+                    except (TypeError, ValueError):
+                        raise ValueError("Invalid call length")
+                    body["seconds"] = max(
+                        SMS_MIN_CALL_SECONDS, min(SMS_MAX_CALL_SECONDS, seconds)
+                    )
+                status, gw = sms_gateway_post(f"/{action}", body)
+                print(
+                    f"[sms-console] {action} to={body.get('to', '-')} "
+                    f"chars={len(body.get('message', ''))} -> {status}"
+                )
+                ok = 200 <= status < 300
+                out = {"ok": ok, "action": action, **gw}
+                self._json(200 if ok else (status if status in (400, 403, 429) else 502), out)
+            except ValueError as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
+            except Exception as exc:
+                self._json(502, {"ok": False, "error": f"Phone gateway unreachable: {str(exc)[:160]}"})
             return
         if path == "/api/leds":
             if not self._require_auth(api=True):
