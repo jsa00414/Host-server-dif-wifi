@@ -13567,6 +13567,8 @@ PORTAL_LOCKDOWN_FILE = Path(
     os.environ.get("PORTAL_LOCKDOWN_FILE", "/opt/wireguard/portal-lockdown.json")
 )
 _lockdown_until = 0.0
+PORTAL_UNLOCK_MAX_ATTEMPTS = 5
+_unlock_attempts = 0
 
 
 def _load_lockdown() -> None:
@@ -13587,14 +13589,18 @@ def portal_lockdown_assert() -> None:
         raise PermissionError("Portal is locked. Try again later.")
 
 
-def portal_lockdown_start(reason: str) -> None:
+def portal_lockdown_start(reason: str, unlock_code: str | None = None) -> None:
     """End every session and block all sign-ins for PORTAL_LOCKDOWN_MINUTES (survives restarts)."""
-    global _lockdown_until
+    global _lockdown_until, _unlock_attempts
     _lockdown_until = time.time() + PORTAL_LOCKDOWN_MINUTES * 60
+    _unlock_attempts = 0
+    record: dict = {"until": _lockdown_until, "reason": reason}
+    if unlock_code:
+        salt = secrets.token_hex(8)
+        record["salt"] = salt
+        record["code_hash"] = hashlib.sha256((salt + unlock_code).encode("utf-8")).hexdigest()
     try:
-        PORTAL_LOCKDOWN_FILE.write_text(
-            json.dumps({"until": _lockdown_until, "reason": reason}), encoding="utf-8"
-        )
+        PORTAL_LOCKDOWN_FILE.write_text(json.dumps(record), encoding="utf-8")
         os.chmod(PORTAL_LOCKDOWN_FILE, 0o600)
     except OSError:
         pass
@@ -13611,6 +13617,33 @@ def portal_lockdown_start(reason: str) -> None:
             syslog.LOG_WARNING,
             f"Portal locked for {PORTAL_LOCKDOWN_MINUTES} min: {reason}",
         )
+    except OSError:
+        pass
+
+
+def portal_unlock_verify(code: str) -> bool:
+    try:
+        record = json.loads(PORTAL_LOCKDOWN_FILE.read_text(encoding="utf-8"))
+        salt = str(record.get("salt") or "")
+        expected = str(record.get("code_hash") or "")
+    except (OSError, ValueError, AttributeError):
+        return False
+    if not salt or not expected:
+        return False
+    given = hashlib.sha256((salt + str(code)).encode("utf-8")).hexdigest()
+    return hmac.compare_digest(given, expected)
+
+
+def portal_lockdown_clear(reason: str) -> None:
+    global _lockdown_until
+    _lockdown_until = 0.0
+    try:
+        PORTAL_LOCKDOWN_FILE.unlink()
+    except OSError:
+        pass
+    try:
+        syslog.openlog("port-forward-ui", syslog.LOG_PID, syslog.LOG_AUTH)
+        syslog.syslog(syslog.LOG_WARNING, f"Portal unlocked: {reason}")
     except OSError:
         pass
 
@@ -13954,7 +13987,8 @@ _login_watch_running = False
 def portal_sms_help_text() -> str:
     return (
         f"ServerManager: LOCK = end all sessions and block sign-ins {PORTAL_LOCKDOWN_MINUTES} min. "
-        f"HELP or ? = this list. Commands work {PORTAL_LOGIN_COMMAND_SECONDS // 60} min after each sign-in."
+        "UNLOCK <code> = unlock early (code is in the lock text). "
+        f"HELP or ? = this list. LOCK works {PORTAL_LOGIN_COMMAND_SECONDS // 60} min after each sign-in."
     )
 
 
@@ -13996,7 +14030,8 @@ def _login_command_loop(dest: str) -> None:
                     continue
                 if command != "LOCK":
                     continue
-                portal_lockdown_start("LOCK text from the operator phone")
+                unlock_code = f"{secrets.randbelow(10**6):06d}"
+                portal_lockdown_start("LOCK text from the operator phone", unlock_code)
                 try:
                     sms_gateway_post(
                         "/send",
@@ -14004,7 +14039,8 @@ def _login_command_loop(dest: str) -> None:
                             "to": dest,
                             "message": (
                                 "ServerManager locked. All sessions ended and sign-ins are "
-                                f"blocked for {PORTAL_LOCKDOWN_MINUTES} min."
+                                f"blocked for {PORTAL_LOCKDOWN_MINUTES} min. "
+                                f"To unlock early reply: UNLOCK {unlock_code}"
                             ),
                         },
                         hold=30,
@@ -14012,15 +14048,107 @@ def _login_command_loop(dest: str) -> None:
                     )
                 except Exception:
                     pass
+                start_unlock_command_window(dest)
                 return
             time.sleep(10)
     finally:
         with _login_watch_lock:
             _login_watch_running = False
+        if not _unlock_loop_running:
+            try:
+                proxmox_ssh(f"{SMS_USB_POWER_CMD} off", timeout=40)
+            except Exception:
+                pass
+
+
+_unlock_loop_running = False
+_unlock_loop_lock = threading.Lock()
+UNLOCK_POLL_SECONDS = 15
+
+
+def _unlock_command_loop(dest: str, since: float) -> None:
+    """While the portal is locked, listen for UNLOCK <code> (or HELP) from dest."""
+    global _unlock_attempts, _unlock_loop_running
+    seen: set = set()
+    try:
+        while portal_lockdown_active():
+            try:
+                messages = sms_gateway_inbox(10, hold=60, release=False).get("messages", [])
+            except Exception as exc:
+                syslog.syslog(syslog.LOG_WARNING, f"Portal unlock poll failed: {str(exc)[:120]}")
+                messages = []
+            for msg in messages:
+                msg_id = msg.get("id")
+                if msg_id in seen:
+                    continue
+                seen.add(msg_id)
+                if int(msg.get("epoch") or 0) < since - 10:
+                    continue
+                if sms_normalize_number(msg.get("from")) != dest:
+                    continue
+                command = str(msg.get("text") or "").strip().upper()
+                reply = None
+                if command in ("HELP", "?", "HELP?"):
+                    reply = portal_sms_help_text()
+                elif command == "UNLOCK":
+                    reply = "Send UNLOCK followed by the 6-digit code from the lock text."
+                else:
+                    match = re.fullmatch(r"UNLOCK\s+([0-9]{6})", command)
+                    if match:
+                        if _unlock_attempts >= PORTAL_UNLOCK_MAX_ATTEMPTS:
+                            continue
+                        if portal_unlock_verify(match.group(1)):
+                            portal_lockdown_clear("UNLOCK text with the correct code")
+                            try:
+                                sms_gateway_post(
+                                    "/send",
+                                    {
+                                        "to": dest,
+                                        "message": "ServerManager unlocked. Sign in again with your password and code.",
+                                    },
+                                    hold=30,
+                                    release=False,
+                                )
+                            except Exception:
+                                pass
+                            return
+                        _unlock_attempts += 1
+                        left = PORTAL_UNLOCK_MAX_ATTEMPTS - _unlock_attempts
+                        reply = (
+                            "Wrong unlock code. "
+                            + (f"{left} tries left." if left > 0 else "Unlock by text is disabled until the lock ends.")
+                        )
+                if reply:
+                    try:
+                        sms_gateway_post(
+                            "/send", {"to": dest, "message": reply}, hold=30, release=False
+                        )
+                    except Exception:
+                        pass
+            time.sleep(UNLOCK_POLL_SECONDS)
+    finally:
+        with _unlock_loop_lock:
+            _unlock_loop_running = False
         try:
             proxmox_ssh(f"{SMS_USB_POWER_CMD} off", timeout=40)
         except Exception:
             pass
+
+
+def start_unlock_command_window(dest: str) -> None:
+    global _unlock_loop_running
+    if not dest:
+        return
+    with _unlock_loop_lock:
+        if _unlock_loop_running:
+            return
+        _unlock_loop_running = True
+    threading.Thread(
+        target=_unlock_command_loop,
+        args=(dest, time.time()),
+        name="portal-unlock-commands",
+        daemon=True,
+    ).start()
 
 
 def start_login_command_window(dest: str) -> None:
@@ -24297,6 +24425,8 @@ def main() -> None:
             ).start()
     except Exception:
         pass
+    if portal_lockdown_active() and PORTAL_LOGIN_SMS_TO:
+        start_unlock_command_window(sms_normalize_number(PORTAL_LOGIN_SMS_TO) or "")
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"ServerManager panel on http://{HOST}:{PORT}")
     print(f"  title:    {PANEL_TITLE}")
