@@ -23,3 +23,11 @@ Phone Gateway PWA (sms.vpstruelord.com)
 The phone runs Dopamine 2.4.9 (iOS 15.8.8, TrollStore). Dopamine is semi-untethered: after a phone restart, open the Dopamine app and tap Jailbreak, then re-check the gateway. The SMS API daemon and tweak do not survive until that happens.
 
 `iphone-rejailbreak.timer` ran palera1n and is no longer enabled. It does not apply to Dopamine. Keep it disabled.
+
+## Call audio experiments (`clmic/`)
+- `CLMic.dylib` hooks `DSP_Routing_VP::PushMicInput` in `mediaserverd` (AudioToolbox offset `0x1a8da4`, iOS 15.8.8 19H422). During a call the uplink is 16 kHz mono float32 in four single-channel buffers. Buffer 2 carries the voice; the others sit near the noise floor.
+- Logs go to `/private/var/tmp/clmic.log`: one `peaks` line per second with per-buffer levels, plus injection stats.
+- Injection is off unless `/private/var/tmp/clmic.enable` exists. While it exists and a feed is open on `/private/var/tmp/clmic.in`, buffer 2 is replaced with 16 kHz signed 16-bit PCM from that FIFO and the other buffers are zeroed.
+- `clmic-feed.py` (installed on the phone as `/var/jb/var/mobile/clmic-feed.py`) reads raw 16 kHz s16le on stdin and paces it into the FIFO at real-time speed. It waits for the call's mic stream before feeding.
+- Rebuild with `clmic/build.sh` (same SDK and toolchain as `build.sh`).
+- Not done yet: downlink capture from `SpeakerStream::IO_PerformOutput` (offset `0x1a9514`), and a streaming endpoint on the server.
