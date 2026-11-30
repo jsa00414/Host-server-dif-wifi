@@ -10313,7 +10313,7 @@ def sms_gateway_post(path: str, body: dict, *, hold: int = 25, release: bool = T
     return status, payload if isinstance(payload, dict) else {}
 
 
-def sms_gateway_inbox(limit: int = 25) -> dict:
+def sms_gateway_inbox(limit: int = 25, *, hold: int = 25, release: bool = True) -> dict:
     """Fetch recent incoming texts from the iPhone (read-only, power handled like a send)."""
     limit = max(1, min(int(limit), 50))
     inner = (
@@ -10321,7 +10321,7 @@ def sms_gateway_inbox(limit: int = 25) -> dict:
         "-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR "
         f"-p 2222 mobile@127.0.0.1 '/var/jb/usr/bin/python3 /var/jb/var/mobile/sms-inbox.py {limit}'"
     )
-    remote = sms_power_remote(inner, hold=25, release=True)
+    remote = sms_power_remote(inner, hold=hold, release=release)
     proc = proxmox_ssh(remote, timeout=70)
     out = (proc.stdout or "").strip()
     if proc.returncode != 0 or not out:
@@ -13477,7 +13477,7 @@ def apply_surfshark(payload: dict) -> dict:
 
 
 def check_basic_auth(header: str | None) -> bool:
-    if not ALLOW_BASIC_AUTH:
+    if not ALLOW_BASIC_AUTH or portal_lockdown_active():
         return False
     if not header or not header.startswith("Basic "):
         return False
@@ -13501,6 +13501,7 @@ def _purge_sessions(now: float | None = None) -> None:
 
 
 def create_session() -> str:
+    portal_lockdown_assert()
     token = secrets.token_urlsafe(32)
     with _sessions_lock:
         _purge_sessions()
@@ -13520,7 +13521,7 @@ def destroy_session(token: str | None) -> None:
 
 
 def session_valid(token: str | None) -> bool:
-    if not token:
+    if not token or portal_lockdown_active():
         return False
     now = time.time()
     with _sessions_lock:
@@ -13561,6 +13562,61 @@ _pending_logins: dict[str, dict] = {}
 _pending_logins_lock = threading.Lock()
 PENDING_LOGIN_TTL_SECONDS = int(os.environ.get("PENDING_LOGIN_TTL_SECONDS", "300"))
 
+PORTAL_LOCKDOWN_MINUTES = max(1, int(os.environ.get("PORTAL_LOCKDOWN_MINUTES", "30")))
+PORTAL_LOCKDOWN_FILE = Path(
+    os.environ.get("PORTAL_LOCKDOWN_FILE", "/opt/wireguard/portal-lockdown.json")
+)
+_lockdown_until = 0.0
+
+
+def _load_lockdown() -> None:
+    global _lockdown_until
+    try:
+        data = json.loads(PORTAL_LOCKDOWN_FILE.read_text(encoding="utf-8"))
+        _lockdown_until = float(data.get("until") or 0)
+    except (OSError, ValueError, AttributeError):
+        _lockdown_until = 0.0
+
+
+def portal_lockdown_active() -> bool:
+    return time.time() < _lockdown_until
+
+
+def portal_lockdown_assert() -> None:
+    if portal_lockdown_active():
+        raise PermissionError("Portal is locked. Try again later.")
+
+
+def portal_lockdown_start(reason: str) -> None:
+    """End every session and block all sign-ins for PORTAL_LOCKDOWN_MINUTES (survives restarts)."""
+    global _lockdown_until
+    _lockdown_until = time.time() + PORTAL_LOCKDOWN_MINUTES * 60
+    try:
+        PORTAL_LOCKDOWN_FILE.write_text(
+            json.dumps({"until": _lockdown_until, "reason": reason}), encoding="utf-8"
+        )
+        os.chmod(PORTAL_LOCKDOWN_FILE, 0o600)
+    except OSError:
+        pass
+    with _sessions_lock:
+        _sessions.clear()
+        _persist_sessions_unlocked()
+    with _ssh_panel_unlocks_lock:
+        _ssh_panel_unlocks.clear()
+    with _pending_logins_lock:
+        _pending_logins.clear()
+    try:
+        syslog.openlog("port-forward-ui", syslog.LOG_PID, syslog.LOG_AUTH)
+        syslog.syslog(
+            syslog.LOG_WARNING,
+            f"Portal locked for {PORTAL_LOCKDOWN_MINUTES} min: {reason}",
+        )
+    except OSError:
+        pass
+
+
+_load_lockdown()
+
 
 def _purge_pending_logins(now: float | None = None) -> None:
     ts = time.time() if now is None else now
@@ -13600,6 +13656,7 @@ def begin_portal_login(
     circle_lease_ok: bool = False,
 ) -> dict:
     """Step 1: password OK → issue pending login and request 2FA code."""
+    portal_lockdown_assert()
     ip_jail_assert_allowed(client_ip)
     if client_needs_circle_lease(client_ip) and not circle_lease_ok:
         # Key-bound sticky WAN must present Authenticator circle lease cookie.
@@ -13678,6 +13735,7 @@ def complete_portal_login(
     circle_lease_ok: bool = False,
 ) -> dict:
     """Step 2: verify 2FA code for a pending login, then create session."""
+    portal_lockdown_assert()
     ip_jail_assert_allowed(client_ip)
     if client_needs_circle_lease(client_ip) and not circle_lease_ok:
         raise PermissionError(
@@ -13774,6 +13832,7 @@ def complete_portal_login_passkey(
     circle_lease_ok: bool = False,
 ) -> dict:
     """Step 2 alternate: WebAuthn passkey assertion after password OK."""
+    portal_lockdown_assert()
     ip_jail_assert_allowed(client_ip)
     if client_needs_circle_lease(client_ip) and not circle_lease_ok:
         raise PermissionError(
@@ -13867,18 +13926,99 @@ def send_portal_login_sms(*, client_ip: str, method: str) -> None:
     when = datetime.datetime.now(ZoneInfo("America/New_York")).strftime("%m/%d %I:%M %p ET")
     body = (
         f"ServerManager sign-in from {client_ip or 'unknown'} via {method} at {when}. "
-        "Not you? Lock the panel."
+        f"Not you? Reply LOCK within {PORTAL_LOGIN_COMMAND_SECONDS // 60} min to lock the portal."
     )
 
     def _send() -> None:
         try:
-            status, _ = sms_gateway_post("/send", {"to": PORTAL_LOGIN_SMS_TO, "message": body})
+            status, _ = sms_gateway_post(
+                "/send", {"to": PORTAL_LOGIN_SMS_TO, "message": body}, hold=60, release=False
+            )
             if status != 202:
                 syslog.syslog(syslog.LOG_WARNING, f"Portal login SMS gateway returned {status}")
         except Exception as exc:
             syslog.syslog(syslog.LOG_WARNING, f"Portal login SMS failed: {str(exc)[:160]}")
+        start_login_command_window(sms_normalize_number(PORTAL_LOGIN_SMS_TO) or "")
 
     threading.Thread(target=_send, name="portal-login-sms", daemon=True).start()
+
+
+PORTAL_LOGIN_COMMAND_SECONDS = max(60, int(os.environ.get("PORTAL_LOGIN_COMMAND_SECONDS", "300")))
+_login_watch_lock = threading.Lock()
+_login_watch_until = 0.0
+_login_watch_since = 0.0
+_login_watch_running = False
+
+
+def _login_command_loop(dest: str) -> None:
+    """Poll the phone for a LOCK text from dest until the window closes."""
+    global _login_watch_running
+    seen: set = set()
+    try:
+        while True:
+            with _login_watch_lock:
+                until, since = _login_watch_until, _login_watch_since
+            if time.time() >= until:
+                return
+            try:
+                messages = sms_gateway_inbox(10, hold=60, release=False).get("messages", [])
+            except Exception as exc:
+                syslog.syslog(syslog.LOG_WARNING, f"Portal login command poll failed: {str(exc)[:120]}")
+                messages = []
+            for msg in messages:
+                msg_id = msg.get("id")
+                if msg_id in seen:
+                    continue
+                seen.add(msg_id)
+                if int(msg.get("epoch") or 0) < since - 10:
+                    continue
+                if sms_normalize_number(msg.get("from")) != dest:
+                    continue
+                if str(msg.get("text") or "").strip().upper() != "LOCK":
+                    continue
+                portal_lockdown_start("LOCK text from the operator phone")
+                try:
+                    sms_gateway_post(
+                        "/send",
+                        {
+                            "to": dest,
+                            "message": (
+                                "ServerManager locked. All sessions ended and sign-ins are "
+                                f"blocked for {PORTAL_LOCKDOWN_MINUTES} min."
+                            ),
+                        },
+                        hold=30,
+                        release=False,
+                    )
+                except Exception:
+                    pass
+                return
+            time.sleep(10)
+    finally:
+        with _login_watch_lock:
+            _login_watch_running = False
+        try:
+            proxmox_ssh(f"{SMS_USB_POWER_CMD} off", timeout=40)
+        except Exception:
+            pass
+
+
+def start_login_command_window(dest: str) -> None:
+    """Keep the phone reachable and listen for LOCK for PORTAL_LOGIN_COMMAND_SECONDS after a sign-in."""
+    global _login_watch_until, _login_watch_since, _login_watch_running
+    if not dest:
+        return
+    now = time.time()
+    with _login_watch_lock:
+        if not _login_watch_running:
+            _login_watch_since = now
+        _login_watch_until = now + PORTAL_LOGIN_COMMAND_SECONDS
+        if _login_watch_running:
+            return
+        _login_watch_running = True
+    threading.Thread(
+        target=_login_command_loop, args=(dest,), name="portal-login-commands", daemon=True
+    ).start()
 SMS_CODE_TTL_SECONDS = int(os.environ.get("SMS_CODE_TTL_SECONDS", str(EMAIL_CODE_TTL_SECONDS)))
 SMS_CODE_COOLDOWN_SECONDS = int(
     os.environ.get("SMS_CODE_COOLDOWN_SECONDS", str(EMAIL_CODE_COOLDOWN_SECONDS))
