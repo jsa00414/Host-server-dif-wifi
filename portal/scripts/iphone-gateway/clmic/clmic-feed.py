@@ -1,10 +1,16 @@
 #!/var/jb/usr/bin/python3
-"""Feed 16 kHz mono signed 16-bit PCM from stdin into the CLMic voice injection FIFO at real-time speed.
+"""Feed 16 kHz mono signed 16-bit PCM into the CLMic injection FIFO at real-time speed.
 
-The tweak only reads the FIFO while the enable file exists, and the mic stream only runs during a call.
+Usage:
+  clmic-feed.py            read raw s16le from stdin
+  clmic-feed.py --tone N   send a 800 Hz beep (1 s on, 1 s off) for N seconds
+
+The tweak only reads the FIFO while the enable file exists.
 """
 import errno
+import math
 import os
+import struct
 import sys
 import time
 
@@ -40,7 +46,32 @@ def open_fifo_writer():
             time.sleep(0.05)
 
 
+def chunks_from_stdin():
+    while True:
+        data = sys.stdin.buffer.read(CHUNK_FRAMES * 2)
+        if not data:
+            return
+        yield data
+
+
+def chunks_from_tone(seconds):
+    total = int(seconds * RATE)
+    frame = 0
+    while frame < total:
+        block = []
+        for _ in range(CHUNK_FRAMES):
+            t = frame / RATE
+            on = int(t) % 2 == 0
+            value = int(0.4 * 32767 * math.sin(2 * math.pi * 800 * t)) if on else 0
+            block.append(value)
+            frame += 1
+        yield struct.pack("<%dh" % len(block), *block)
+
+
 def main():
+    tone = None
+    if len(sys.argv) == 3 and sys.argv[1] == "--tone":
+        tone = float(sys.argv[2])
     if not os.path.exists(FIFO):
         os.mkfifo(FIFO, 0o666)
     os.chmod(FIFO, 0o666)
@@ -51,13 +82,10 @@ def main():
             return 2
         fd = open_fifo_writer()
         time.sleep(LEAD_IN_SECONDS)
-        chunk_bytes = CHUNK_FRAMES * 2
+        source = chunks_from_tone(tone) if tone is not None else chunks_from_stdin()
         start = time.monotonic()
         sent = 0
-        while True:
-            data = sys.stdin.buffer.read(chunk_bytes)
-            if not data:
-                break
+        for data in source:
             due = start + sent / RATE
             now = time.monotonic()
             if due > now:

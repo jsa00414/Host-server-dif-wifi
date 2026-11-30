@@ -30,4 +30,5 @@ The phone runs Dopamine 2.4.9 (iOS 15.8.8, TrollStore). Dopamine is semi-untethe
 - Injection is off unless `/private/var/tmp/clmic.enable` exists. While it exists and a feed is open on `/private/var/tmp/clmic.in`, buffer 2 is replaced with 16 kHz signed 16-bit PCM from that FIFO and the other buffers are zeroed.
 - `clmic-feed.py` (installed on the phone as `/var/jb/var/mobile/clmic-feed.py`) reads raw 16 kHz s16le on stdin and paces it into the FIFO at real-time speed. It waits for the call's mic stream before feeding.
 - Rebuild with `clmic/build.sh` (same SDK and toolchain as `build.sh`).
-- Not done yet: downlink capture from `SpeakerStream::IO_PerformOutput` (offset `0x1a9514`), and a streaming endpoint on the server.
+- Discovery (current build): the voice path only runs during a call. `DSP_Routing_VP::DeferredRendererInput` (offset `0x1abe34`) is the render stage. Its buffer list is the fifth argument and holds 256 float frames per call, and its fourth argument is the bus (0 or 1). Injection currently targets bus 0. Bus 0 is silent before injection, so it may be the speaker path, not the uplink. Confirm with a test call before relying on it.
+- Not done yet: confirm which bus reaches the caller, capture the speaker output (`SpeakerStream::IO_PerformOutput`, offset `0x1a9514`), and add a streaming endpoint on the server.
