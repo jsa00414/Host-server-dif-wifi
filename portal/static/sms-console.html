@@ -35,6 +35,9 @@
     .pill.ok .dot { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
     .pill.ok { color: var(--text); }
     .pill.bad .dot { background: var(--danger); }
+    .pill.sleep .dot { background: #e6c15a; }
+    .pill.sleep { color: var(--text); }
+    .banner.sleep { background: #0d2419; border-color: #1d5c40; color: var(--text); }
     .banner { display: none; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; font-size: 13px;
       background: #2a1d0a; border: 1px solid #5c4210; color: var(--warn); }
     .banner.show { display: block; }
@@ -216,11 +219,24 @@
       api("GET", "/api/sms/status").then(function (r) {
         var d = r.data || {};
         var ok = d.gateway === "online";
-        $("status").className = "pill " + (ok ? "ok" : "bad");
-        $("statusText").textContent = ok ? "Phone online" : "Phone offline";
         var b = $("banner");
-        if (ok) { b.className = "banner"; }
-        else {
+        if (d.power === "off") {
+          $("status").className = "pill sleep";
+          $("statusText").textContent = "Asleep";
+          b.textContent = d.hint || "USB power is off. It turns on when you send a text or place a call.";
+          b.className = "banner show sleep";
+        } else if (d.reason === "charge") {
+          $("status").className = "pill ok";
+          $("statusText").textContent = "Charging";
+          b.textContent = d.hint || "Charging until the next battery check.";
+          b.className = "banner show sleep";
+        } else if (ok) {
+          $("status").className = "pill ok";
+          $("statusText").textContent = "Phone online";
+          b.className = "banner";
+        } else {
+          $("status").className = "pill bad";
+          $("statusText").textContent = "Phone offline";
           b.textContent = d.hint || "The phone gateway is not reachable right now.";
           b.className = "banner show";
         }

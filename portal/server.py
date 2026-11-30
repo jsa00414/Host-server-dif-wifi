@@ -1928,6 +1928,9 @@ SMS_PHONE_SSH_KEY = os.environ.get(
 SMS_MAX_MESSAGE_CHARS = 480
 SMS_MIN_CALL_SECONDS = 5
 SMS_MAX_CALL_SECONDS = 60
+SMS_USB_POWER_CMD = os.environ.get(
+    "SMS_USB_POWER_CMD", "/usr/local/sbin/iphone-charge-limit.sh"
+).strip() or "/usr/local/sbin/iphone-charge-limit.sh"
 PROXMOX_LED_CMD = os.environ.get(
     "PROXMOX_LED_CMD", "/usr/local/sbin/alienware-leds"
 ).strip() or "/usr/local/sbin/alienware-leds"
@@ -10272,18 +10275,29 @@ def sms_normalize_number(raw: object) -> str | None:
     return digits if _SMS_E164.match(digits) else None
 
 
-def sms_gateway_post(path: str, body: dict) -> tuple[int, dict]:
+def sms_power_remote(inner: str, *, hold: int, release: bool) -> str:
+    """Turn USB power on for the phone, run inner, then drop it unless the lease should remain."""
+    hold = max(5, min(int(hold), 180))
+    on = f"{SMS_USB_POWER_CMD} on {hold}"
+    if not release:
+        return f"{on} && {{ {inner}; }}"
+    off = f"{SMS_USB_POWER_CMD} off"
+    return f"{on} && {{ {inner}; rc=$?; {off}; exit $rc; }}"
+
+
+def sms_gateway_post(path: str, body: dict, *, hold: int = 25, release: bool = True) -> tuple[int, dict]:
     """POST JSON to the iPhone SMS API via the Proxmox host (never builds a shell string from user data)."""
     if path not in ("/send", "/call", "/hangup"):
         raise ValueError("unsupported gateway path")
     b64 = base64.b64encode(json.dumps(body).encode("utf-8")).decode("ascii")
-    remote = (
+    inner = (
         f"T=$(cat {SMS_GATEWAY_TOKEN_FILE}) && "
         f"printf %s '{b64}' | base64 -d | "
         f"curl -sS -m 25 -w '\\n%{{http_code}}' -X POST {SMS_GATEWAY_URL}{path} "
         "-H \"Authorization: Bearer $T\" -H 'Content-Type: application/json' --data-binary @-"
     )
-    proc = proxmox_ssh(remote, timeout=35)
+    remote = sms_power_remote(inner, hold=hold, release=release)
+    proc = proxmox_ssh(remote, timeout=70)
     out = (proc.stdout or "").strip()
     if proc.returncode != 0 or not out:
         raise RuntimeError((proc.stderr or "gateway unreachable").strip()[:200])
@@ -10303,13 +10317,22 @@ def sms_gateway_status() -> dict:
     remote = (
         f"printf 'health='; curl -s -m 4 {SMS_GATEWAY_URL}/health; echo; "
         "printf 'tunnel='; systemctl is-active iphone-sms-tunnel.service; "
-        "printf 'phone='; idevice_id -l 2>/dev/null | head -1"
+        "printf 'phone='; idevice_id -l 2>/dev/null | head -1; "
+        "p=$(cat /var/lib/iphone-charge/port 2>/dev/null); "
+        "if [ -f /var/lib/iphone-charge/force-on ]; then echo power=force-on; "
+        "elif [ -n \"$p\" ] && [ \"$(cat \"$p/disable\" 2>/dev/null)\" = 1 ]; then echo power=off; "
+        "else echo power=on; fi; "
+        "printf 'reason='; cat /var/lib/iphone-charge/reason 2>/dev/null; echo; "
+        "printf 'battery='; cat /var/lib/iphone-charge/battery 2>/dev/null; echo"
     )
     proc = proxmox_ssh(remote, timeout=15)
     out = proc.stdout or ""
     health = ""
     tunnel = ""
     phone = ""
+    power = "unknown"
+    reason = ""
+    battery = ""
     for line in out.splitlines():
         if line.startswith("health="):
             health = line.split("=", 1)[1]
@@ -10317,17 +10340,33 @@ def sms_gateway_status() -> dict:
             tunnel = line.split("=", 1)[1].strip()
         elif line.startswith("phone="):
             phone = line.split("=", 1)[1].strip()
+        elif line.startswith("power="):
+            power = line.split("=", 1)[1].strip() or power
+        elif line.startswith("reason="):
+            reason = line.split("=", 1)[1].strip()
+        elif line.startswith("battery="):
+            battery = line.split("=", 1)[1].strip()
     gateway_ok = '"status": "ok"' in health or '"status":"ok"' in health
+    if reason == "charge" and power != "off":
+        if battery:
+            hint = f"Battery was {battery}%. Charging until the next check in about 5 hours."
+        else:
+            hint = "Charging because the battery was under 30%. Next check is in about 5 hours."
+    elif power == "off":
+        hint = "USB power is off until you send a text or place a call. Every 5 hours the battery is checked and charged if it is under 30%."
+    elif gateway_ok:
+        hint = ""
+    else:
+        hint = "Phone API not answering. Plug the iPhone into the Proxmox server and re-run palera1n if it was rebooted."
     return {
         "ok": True,
         "gateway": "online" if gateway_ok else "offline",
         "tunnel": tunnel or "unknown",
         "phone_connected": bool(phone),
-        "hint": (
-            ""
-            if gateway_ok
-            else "Phone API not answering. Plug the iPhone into the Proxmox server and re-run palera1n if it was rebooted."
-        ),
+        "power": power,
+        "reason": reason,
+        "battery": battery,
+        "hint": hint,
     }
 
 
@@ -10340,7 +10379,7 @@ def sms_gateway_activity(limit: int = 40) -> dict:
         f"'tail -n {limit} /var/jb/var/mobile/sms_api.log 2>/dev/null; "
         "echo TWEAKLOGSTART; tail -n 20 /var/jb/var/mobile/clsms.log 2>/dev/null'"
     )
-    proc = proxmox_ssh(remote, timeout=20)
+    proc = proxmox_ssh(sms_power_remote(remote, hold=25, release=True), timeout=55)
     text = proc.stdout or ""
     api_part, _, tweak_part = text.partition("TWEAKLOGSTART")
     api_lines = [l for l in api_part.splitlines() if l.strip() and "auth missing" not in l][-limit:]
@@ -23307,7 +23346,15 @@ document.getElementById('f').onsubmit = async (e) => {
                     body["seconds"] = max(
                         SMS_MIN_CALL_SECONDS, min(SMS_MAX_CALL_SECONDS, seconds)
                     )
-                status, gw = sms_gateway_post(f"/{action}", body)
+                if action == "call":
+                    status, gw = sms_gateway_post(
+                        f"/{action}",
+                        body,
+                        hold=int(body["seconds"]) + 20,
+                        release=False,
+                    )
+                else:
+                    status, gw = sms_gateway_post(f"/{action}", body, hold=30, release=True)
                 print(
                     f"[sms-console] {action} to={body.get('to', '-')} "
                     f"chars={len(body.get('message', ''))} -> {status}"
