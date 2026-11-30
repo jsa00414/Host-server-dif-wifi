@@ -1,10 +1,10 @@
 [Unit]
-Description=Check iPhone USB charge every 2 minutes
+Description=Turn iPhone USB power off when the lease has expired
 
 [Timer]
 OnBootSec=45
-OnUnitActiveSec=2min
-AccuracySec=15
+OnUnitActiveSec=30s
+AccuracySec=5
 Persistent=true
 
 [Install]
