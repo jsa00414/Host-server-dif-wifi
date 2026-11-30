@@ -14063,7 +14063,7 @@ def _login_command_loop(dest: str) -> None:
 
 _unlock_loop_running = False
 _unlock_loop_lock = threading.Lock()
-UNLOCK_POLL_SECONDS = 15
+UNLOCK_POLL_SECONDS = max(15, int(os.environ.get("PORTAL_UNLOCK_POLL_SECONDS", "120")))
 
 
 def _unlock_command_loop(dest: str, since: float) -> None:
@@ -14073,7 +14073,7 @@ def _unlock_command_loop(dest: str, since: float) -> None:
     try:
         while portal_lockdown_active():
             try:
-                messages = sms_gateway_inbox(10, hold=60, release=False).get("messages", [])
+                messages = sms_gateway_inbox(10, hold=60, release=True).get("messages", [])
             except Exception as exc:
                 syslog.syslog(syslog.LOG_WARNING, f"Portal unlock poll failed: {str(exc)[:120]}")
                 messages = []
@@ -14107,7 +14107,7 @@ def _unlock_command_loop(dest: str, since: float) -> None:
                                         "message": "ServerManager unlocked. Sign in again with your password and code.",
                                     },
                                     hold=30,
-                                    release=False,
+                                    release=True,
                                 )
                             except Exception:
                                 pass
@@ -14121,7 +14121,7 @@ def _unlock_command_loop(dest: str, since: float) -> None:
                 if reply:
                     try:
                         sms_gateway_post(
-                            "/send", {"to": dest, "message": reply}, hold=30, release=False
+                            "/send", {"to": dest, "message": reply}, hold=30, release=True
                         )
                     except Exception:
                         pass
@@ -14135,7 +14135,7 @@ def _unlock_command_loop(dest: str, since: float) -> None:
             pass
 
 
-def start_unlock_command_window(dest: str) -> None:
+def start_unlock_command_window(dest: str, since: float | None = None) -> None:
     global _unlock_loop_running
     if not dest:
         return
@@ -14145,7 +14145,7 @@ def start_unlock_command_window(dest: str) -> None:
         _unlock_loop_running = True
     threading.Thread(
         target=_unlock_command_loop,
-        args=(dest, time.time()),
+        args=(dest, time.time() if since is None else since),
         name="portal-unlock-commands",
         daemon=True,
     ).start()
@@ -24426,7 +24426,10 @@ def main() -> None:
     except Exception:
         pass
     if portal_lockdown_active() and PORTAL_LOGIN_SMS_TO:
-        start_unlock_command_window(sms_normalize_number(PORTAL_LOGIN_SMS_TO) or "")
+        start_unlock_command_window(
+            sms_normalize_number(PORTAL_LOGIN_SMS_TO) or "",
+            since=_lockdown_until - PORTAL_LOCKDOWN_MINUTES * 60,
+        )
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)
     print(f"ServerManager panel on http://{HOST}:{PORT}")
     print(f"  title:    {PANEL_TITLE}")

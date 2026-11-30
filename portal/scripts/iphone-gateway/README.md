@@ -30,7 +30,7 @@ The phone runs Dopamine 2.4.9 (iOS 15.8.8, TrollStore). Dopamine is semi-untethe
 - A lock ends every session, blocks every sign-in path (cookie sessions, basic auth, password, code, passkey), and lasts `PORTAL_LOCKDOWN_MINUTES` (default 30). It survives a restart. The state is in `/opt/wireguard/portal-lockdown.json`; to unlock early, delete that file and restart `port-forward-ui.service`.
 - HELP or ? from the same number replies with the command list. LOCK and HELP are only read during the window after a sign-in; the phone is not polled the rest of the time.
 - Each lock texts a one-time 6-digit code ("reply: UNLOCK 123456"). Only `UNLOCK <code>` from the same number, sent after the lock, unlocks early. The code is stored as a salted hash in the lock file. Five wrong codes disable unlock by text until the lock ends, so a spoofed sender cannot guess it. Texts that say only UNLOCK get a reminder to include the code.
-- While locked, the portal polls the phone every 15 seconds (keeping USB power on) for UNLOCK or HELP, and resumes after a restart. After an unlock, sign in again from scratch.
+- While locked, the portal checks the phone every `PORTAL_UNLOCK_POLL_SECONDS` (default 120, minimum 15) for UNLOCK or HELP, switching USB power off between checks. A reply can take up to that long to be answered. After a restart it resumes and counts replies sent since the lock began. After an unlock, sign in again from scratch.
 - Sender numbers can be spoofed, so UNLOCK works only with the code that was texted to the real phone.
 
 ## Call audio experiments (`clmic/`)
