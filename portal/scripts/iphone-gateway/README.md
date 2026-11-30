@@ -18,5 +18,6 @@ Phone Gateway PWA (sms.vpstruelord.com)
 - `iphone-ssh-tunnel.service`: `iproxy -s 127.0.0.1 2222:22`
 - `iphone-sms-tunnel.service`: `iproxy -s 127.0.0.1 8080:8080`
 - `/root/sms_api_token`, `/root/.ssh/iphone_ed25519`, `/root/iphone-credentials.txt` (all root-only)
+- `iphone-charge-limit.timer` runs `iphone-charge-limit.sh` every 2 minutes. It turns off USB power (sysfs port `disable`) at 50% and turns it back on at 30%. While power is off, SMS and SSH are down except for a short probe that reads the battery. `touch /var/lib/iphone-charge/force-on` keeps the port powered. The script does nothing during DFU, recovery, or palera1n.
 
-The jailbreak is semi-tethered: after a phone reboot, plug it in and run palera1n again.
+The jailbreak is semi-tethered: after a phone reboot, plug it in and run palera1n again. Create `force-on` before that so the charge limiter does not drop the cable mid-jailbreak.

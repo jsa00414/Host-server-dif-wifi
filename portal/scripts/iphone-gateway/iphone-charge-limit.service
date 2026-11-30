@@ -1,0 +1,9 @@
+[Unit]
+Description=Limit iPhone USB charging (off at 50%%, on at 30%%)
+After=usbmuxd.service
+Wants=usbmuxd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/iphone-charge-limit.sh
+Nice=10

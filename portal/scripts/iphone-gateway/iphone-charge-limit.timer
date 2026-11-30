@@ -1,0 +1,11 @@
+[Unit]
+Description=Check iPhone USB charge every 2 minutes
+
+[Timer]
+OnBootSec=45
+OnUnitActiveSec=2min
+AccuracySec=15
+Persistent=true
+
+[Install]
+WantedBy=timers.target
