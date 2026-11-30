@@ -13836,7 +13836,7 @@ PORTAL_LOGIN_SMS_TO = os.environ.get("PORTAL_LOGIN_SMS_TO", "").strip()
 
 
 def send_portal_login_sms(*, client_ip: str, method: str) -> None:
-    if not PORTAL_LOGIN_SMS_TO or not sm_twilio.configured():
+    if not PORTAL_LOGIN_SMS_TO:
         return
     import datetime
     from zoneinfo import ZoneInfo
@@ -13846,7 +13846,16 @@ def send_portal_login_sms(*, client_ip: str, method: str) -> None:
         f"ServerManager sign-in from {client_ip or 'unknown'} via {method} at {when}. "
         "Not you? Lock the panel."
     )
-    sm_twilio.send_sms(body, to=PORTAL_LOGIN_SMS_TO)
+
+    def _send() -> None:
+        try:
+            status, _ = sms_gateway_post("/send", {"to": PORTAL_LOGIN_SMS_TO, "message": body})
+            if status != 202:
+                syslog.syslog(syslog.LOG_WARNING, f"Portal login SMS gateway returned {status}")
+        except Exception as exc:
+            syslog.syslog(syslog.LOG_WARNING, f"Portal login SMS failed: {str(exc)[:160]}")
+
+    threading.Thread(target=_send, name="portal-login-sms", daemon=True).start()
 SMS_CODE_TTL_SECONDS = int(os.environ.get("SMS_CODE_TTL_SECONDS", str(EMAIL_CODE_TTL_SECONDS)))
 SMS_CODE_COOLDOWN_SECONDS = int(
     os.environ.get("SMS_CODE_COOLDOWN_SECONDS", str(EMAIL_CODE_COOLDOWN_SECONDS))
