@@ -95,7 +95,14 @@ def main():
             except BlockingIOError:
                 pass
             except BrokenPipeError:
-                break
+                try:
+                    os.close(fd)
+                except OSError:
+                    pass
+                try:
+                    fd = open_fifo_writer()
+                except OSError:
+                    break
             sent += len(data) // 2
         os.close(fd)
         print("fed %.2f seconds" % (sent / RATE), file=sys.stderr)

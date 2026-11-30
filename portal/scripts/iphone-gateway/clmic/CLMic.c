@@ -1,5 +1,6 @@
 #include <CoreAudio/CoreAudioTypes.h>
 #include <dlfcn.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <mach-o/dyld.h>
 #include <stdarg.h>
@@ -118,26 +119,6 @@ static void refresh_inject(void) {
     inject_on = enabled && feed_fd >= 0;
 }
 
-static void inject_render(AudioBufferList *list) {
-    if (!inject_on || list->mNumberBuffers == 0) return;
-    float *out = (float *)list->mBuffers[0].mData;
-    UInt32 frames = list->mBuffers[0].mDataByteSize / sizeof(float);
-    if (!out || frames == 0 || frames > MAX_FRAMES) return;
-    int16_t pcm[MAX_FRAMES];
-    ssize_t got = read(feed_fd, pcm, frames * sizeof(int16_t));
-    if (got < 0) got = 0;
-    UInt32 samples = (UInt32)(got / sizeof(int16_t));
-    for (UInt32 i = 0; i < frames; i++) {
-        out[i] = i < samples ? (float)pcm[i] / 32768.0f : 0.0f;
-        float v = out[i] < 0 ? -out[i] : out[i];
-        if (v > injected_peak) injected_peak = v;
-    }
-    injected_frames += samples;
-    for (UInt32 b = 1; b < list->mNumberBuffers && b < 8; b++) {
-        if (list->mBuffers[b].mData) memset(list->mBuffers[b].mData, 0, list->mBuffers[b].mDataByteSize);
-    }
-}
-
 static void log_render_once(const AudioBufferList *abl) {
     if (render_logged) return;
     render_logged = 1;
@@ -151,7 +132,52 @@ static void log_render_once(const AudioBufferList *abl) {
 static uint64_t render_counts[2];
 static float render_peaks[2];
 
+static unsigned mic_tick;
+static unsigned long inj_calls, inj_skip_buf, inj_read_zero, inj_read_err;
+static UInt32 inj_last_nbuf, inj_last_bytes2;
+static int inj_last_errno;
+
+static void inject_mic(AudioBufferList *list) {
+    if (!list) return;
+    if (++mic_tick >= 83) {
+        mic_tick = 0;
+        refresh_inject();
+    }
+    inj_calls++;
+    inj_last_nbuf = list->mNumberBuffers;
+    if (!inject_on) return;
+    if (list->mNumberBuffers <= 2) {
+        inj_skip_buf++;
+        return;
+    }
+    float *out = (float *)list->mBuffers[2].mData;
+    UInt32 frames = list->mBuffers[2].mDataByteSize / sizeof(float);
+    inj_last_bytes2 = list->mBuffers[2].mDataByteSize;
+    if (!out || frames == 0 || frames > MAX_FRAMES) return;
+    int16_t pcm[MAX_FRAMES];
+    ssize_t got = read(feed_fd, pcm, frames * sizeof(int16_t));
+    if (got < 0) {
+        inj_read_err++;
+        inj_last_errno = errno;
+        got = 0;
+    } else if (got == 0) {
+        inj_read_zero++;
+    }
+    UInt32 samples = (UInt32)(got / sizeof(int16_t));
+    for (UInt32 i = 0; i < frames; i++) {
+        out[i] = i < samples ? (float)pcm[i] / 32768.0f : 0.0f;
+        float v = out[i] < 0 ? -out[i] : out[i];
+        if (v > injected_peak) injected_peak = v;
+    }
+    injected_frames += samples;
+    for (UInt32 b = 0; b < list->mNumberBuffers && b < 8; b++) {
+        if (b == 2 || !list->mBuffers[b].mData) continue;
+        memset(list->mBuffers[b].mData, 0, list->mBuffers[b].mDataByteSize);
+    }
+}
+
 static uintptr_t dispatch(int id, uintptr_t *a) {
+    if (id == FN_MIC_STREAM) inject_mic((AudioBufferList *)a[2]);
     uintptr_t r = orig[id](a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7]);
     const AudioBufferList *abl = NULL;
     if (fn_abl_arg[id] >= 0) abl = (const AudioBufferList *)a[fn_abl_arg[id]];
@@ -161,17 +187,18 @@ static uintptr_t dispatch(int id, uintptr_t *a) {
         measure(abl, &render_peaks[bus]);
         if (++tick_count >= 125) {
             tick_count = 0;
-            refresh_inject();
-            clog("inject_on=%d injected_frames=%llu injected_peak=%.4f bus0[n=%llu p=%.4f] bus1[n=%llu p=%.4f]",
-                 inject_on, (unsigned long long)injected_frames, injected_peak,
+            clog("r=%ld inject_on=%d injected_frames=%llu injected_peak=%.4f bus0[n=%llu p=%.4f] bus1[n=%llu p=%.4f] "
+                 "mic[calls=%lu skipbuf=%lu nbuf=%u bytes2=%u rd0=%lu rderr=%lu errno=%d fd=%d]",
+                 (long)time(NULL), inject_on, (unsigned long long)injected_frames, injected_peak,
                  (unsigned long long)render_counts[0], render_peaks[0],
-                 (unsigned long long)render_counts[1], render_peaks[1]);
+                 (unsigned long long)render_counts[1], render_peaks[1],
+                 inj_calls, inj_skip_buf, (unsigned)inj_last_nbuf, (unsigned)inj_last_bytes2,
+                 inj_read_zero, inj_read_err, inj_last_errno, feed_fd);
             injected_peak = 0;
             render_peaks[0] = render_peaks[1] = 0;
             render_counts[0] = render_counts[1] = 0;
         }
         log_render_once(abl);
-        if (bus == 0) inject_render((AudioBufferList *)abl);
     }
     tick(id, abl);
     return r;
