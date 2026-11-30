@@ -13619,6 +13619,8 @@ def portal_lockdown_start(reason: str, unlock_code: str | None = None) -> None:
         )
     except OSError:
         pass
+    if not reason.startswith("Telegram"):
+        telegram_notify_async(f"Portal locked ({reason}) for {PORTAL_LOCKDOWN_MINUTES} min.")
 
 
 def portal_unlock_verify(code: str) -> bool:
@@ -13646,6 +13648,8 @@ def portal_lockdown_clear(reason: str) -> None:
         syslog.syslog(syslog.LOG_WARNING, f"Portal unlocked: {reason}")
     except OSError:
         pass
+    if not reason.startswith("Telegram"):
+        telegram_notify_async(f"Portal unlocked ({reason}).")
 
 
 _load_lockdown()
@@ -13950,13 +13954,22 @@ SMS_CODE_TO = sm_twilio.to_number()
 PORTAL_LOGIN_SMS_TO = os.environ.get("PORTAL_LOGIN_SMS_TO", "").strip()
 
 
+def telegram_notify_async(text: str) -> None:
+    if TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID:
+        threading.Thread(target=telegram_notify, args=(text,), name="telegram-notify", daemon=True).start()
+
+
 def send_portal_login_sms(*, client_ip: str, method: str) -> None:
-    if not PORTAL_LOGIN_SMS_TO:
-        return
     import datetime
     from zoneinfo import ZoneInfo
 
     when = datetime.datetime.now(ZoneInfo("America/New_York")).strftime("%m/%d %I:%M %p ET")
+    telegram_notify_async(
+        f"ServerManager sign-in from {client_ip or 'unknown'} via {method} at {when}. "
+        "Not you? Send /lock here."
+    )
+    if not PORTAL_LOGIN_SMS_TO:
+        return
     body = (
         f"ServerManager sign-in from {client_ip or 'unknown'} via {method} at {when}. "
         f"Not you? Reply LOCK within {PORTAL_LOGIN_COMMAND_SECONDS // 60} min to lock the portal. "
@@ -14149,6 +14162,268 @@ def start_unlock_command_window(dest: str, since: float | None = None) -> None:
         name="portal-unlock-commands",
         daemon=True,
     ).start()
+
+
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+TELEGRAM_OWNER_ID = os.environ.get("TELEGRAM_OWNER_ID", "").strip()
+TELEGRAM_FORWARD_SMS = os.environ.get("TELEGRAM_FORWARD_SMS", "1").strip() != "0"
+TELEGRAM_SMS_POLL_SECONDS = max(15, int(os.environ.get("TELEGRAM_SMS_POLL_SECONDS", "60")))
+TELEGRAM_MAX_COMMAND_AGE = 300
+TELEGRAM_STATE_FILE = Path(
+    os.environ.get("TELEGRAM_STATE_FILE", "/opt/wireguard/telegram-bot-state.json")
+)
+_telegram_state_lock = threading.Lock()
+
+
+def _telegram_state_load() -> dict:
+    try:
+        data = json.loads(TELEGRAM_STATE_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _telegram_state_update(**values) -> None:
+    with _telegram_state_lock:
+        data = _telegram_state_load()
+        data.update(values)
+        try:
+            TELEGRAM_STATE_FILE.write_text(json.dumps(data), encoding="utf-8")
+            os.chmod(TELEGRAM_STATE_FILE, 0o600)
+        except OSError:
+            pass
+
+
+def telegram_api(method: str, params: dict | None = None, timeout: int = 40):
+    import urllib.error
+    import urllib.request
+
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/{method}",
+        data=json.dumps(params or {}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        raise RuntimeError(f"telegram {method} failed: HTTP {exc.code}") from None
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        raise RuntimeError(f"telegram {method} failed: {type(exc).__name__}") from None
+    if not isinstance(payload, dict) or not payload.get("ok"):
+        raise RuntimeError(f"telegram {method} failed")
+    return payload.get("result")
+
+
+def telegram_send(chat_id, text: str) -> None:
+    text = str(text or "")
+    for start in range(0, max(len(text), 1), 3800):
+        telegram_api(
+            "sendMessage",
+            {"chat_id": chat_id, "text": text[start:start + 3800], "disable_web_page_preview": True},
+        )
+
+
+def telegram_notify(text: str) -> None:
+    """Best-effort message to the owner; never raises."""
+    if not (TELEGRAM_BOT_TOKEN and TELEGRAM_OWNER_ID):
+        return
+    try:
+        telegram_send(TELEGRAM_OWNER_ID, text)
+    except Exception:
+        pass
+
+
+def _telegram_when(epoch) -> str:
+    import datetime
+    from zoneinfo import ZoneInfo
+
+    try:
+        return datetime.datetime.fromtimestamp(int(epoch), ZoneInfo("America/New_York")).strftime(
+            "%m/%d %I:%M %p ET"
+        )
+    except (TypeError, ValueError, OSError):
+        return "unknown time"
+
+
+def telegram_help_text() -> str:
+    return (
+        "ServerManager phone gateway\n"
+        "/status - phone, power, battery, portal lock\n"
+        "/inbox [n] - latest incoming texts (default 5, max 10)\n"
+        "/send <number> <message> - send a text from the phone\n"
+        "/lock - end all sessions and block sign-ins "
+        f"{PORTAL_LOCKDOWN_MINUTES} min (replies with an unlock code)\n"
+        "/unlock <code> - unlock early with that code\n"
+        "/help - this list"
+    )
+
+
+def telegram_handle_command(text: str) -> str:
+    global _unlock_attempts
+    parts = str(text or "").strip().split(None, 2)
+    if not parts or not parts[0].startswith("/"):
+        return "Send /help for the command list."
+    command = parts[0].split("@")[0].lower()
+    if command in ("/start", "/help"):
+        return telegram_help_text()
+    if command == "/status":
+        try:
+            st = sms_gateway_status()
+        except Exception as exc:
+            return f"Gateway status failed: {str(exc)[:160]}"
+        lines = [
+            f"Phone gateway: {st.get('gateway', 'unknown')}",
+            f"Phone connected: {'yes' if st.get('phone_connected') else 'no'}",
+            f"USB power: {st.get('power', 'unknown')}",
+        ]
+        if st.get("battery"):
+            lines.append(f"Battery: {st['battery']}%")
+        if st.get("hint"):
+            lines.append(str(st["hint"]))
+        if portal_lockdown_active():
+            left = max(0, int((_lockdown_until - time.time()) // 60) + 1)
+            lines.append(f"Portal: LOCKED, about {left} min left")
+        else:
+            lines.append("Portal: unlocked")
+        return "\n".join(lines)
+    if command == "/inbox":
+        try:
+            count = int(parts[1]) if len(parts) > 1 else 5
+        except ValueError:
+            count = 5
+        count = max(1, min(count, 10))
+        try:
+            messages = sms_gateway_inbox(count, hold=25, release=True).get("messages", [])
+        except Exception as exc:
+            return f"Could not read texts: {str(exc)[:160]}"
+        if not messages:
+            return "No incoming texts."
+        return "\n\n".join(
+            f"{m.get('from') or 'Unknown'} - {_telegram_when(m.get('epoch'))}\n{m.get('text') or ''}"
+            for m in messages
+        )
+    if command == "/send":
+        if len(parts) < 3:
+            return "Usage: /send <number> <message>"
+        number = sms_normalize_number(parts[1])
+        if number is None:
+            return "Enter a valid number, e.g. +12155551234"
+        message = parts[2]
+        if len(message) > SMS_MAX_MESSAGE_CHARS or _SMS_CONTROL.search(message):
+            return f"Message must be {SMS_MAX_MESSAGE_CHARS} characters or fewer, with no control characters."
+        try:
+            status, payload = sms_gateway_post("/send", {"to": number, "message": message}, hold=30, release=True)
+        except Exception as exc:
+            return f"Send failed: {str(exc)[:160]}"
+        if status == 202:
+            return f"Text queued to {number}."
+        return f"Send failed ({status}): {str(payload.get('error') or 'gateway error')[:120]}"
+    if command == "/lock":
+        code = f"{secrets.randbelow(10**6):06d}"
+        portal_lockdown_start("Telegram /lock", code)
+        return (
+            f"Portal locked for {PORTAL_LOCKDOWN_MINUTES} min. All sessions ended and sign-ins are blocked.\n"
+            f"To unlock early: /unlock {code}"
+        )
+    if command == "/unlock":
+        if not portal_lockdown_active():
+            return "The portal is not locked."
+        if _unlock_attempts >= PORTAL_UNLOCK_MAX_ATTEMPTS:
+            return "Unlock by message is disabled until the lock ends."
+        code = parts[1].strip() if len(parts) > 1 else ""
+        if not re.fullmatch(r"[0-9]{6}", code):
+            return "Usage: /unlock <6-digit code>"
+        if portal_unlock_verify(code):
+            portal_lockdown_clear("Telegram /unlock with the correct code")
+            return "Portal unlocked. Sign in again with your password and code."
+        _unlock_attempts += 1
+        left = PORTAL_UNLOCK_MAX_ATTEMPTS - _unlock_attempts
+        return "Wrong code. " + (f"{left} tries left." if left > 0 else "Unlock by message is disabled until the lock ends.")
+    return "Unknown command. Send /help for the list."
+
+
+def _telegram_bot_loop() -> None:
+    offset = _telegram_state_load().get("update_offset")
+    while True:
+        try:
+            params = {"timeout": 30, "allowed_updates": ["message"]}
+            if offset is not None:
+                params["offset"] = offset
+            updates = telegram_api("getUpdates", params, timeout=45) or []
+        except Exception as exc:
+            syslog.syslog(syslog.LOG_WARNING, f"Telegram poll failed: {str(exc)[:120]}")
+            time.sleep(10)
+            continue
+        for update in updates:
+            offset = int(update.get("update_id", 0)) + 1
+            _telegram_state_update(update_offset=offset)
+            message = update.get("message") or {}
+            sender = (message.get("from") or {}).get("id")
+            chat = message.get("chat") or {}
+            text = str(message.get("text") or "")
+            if not text or chat.get("type") != "private":
+                continue
+            if not TELEGRAM_OWNER_ID:
+                if text.strip().lower().startswith("/start"):
+                    try:
+                        telegram_send(
+                            chat.get("id"),
+                            f"Your Telegram ID is {sender}. Set TELEGRAM_OWNER_ID to this value to enable commands.",
+                        )
+                    except Exception:
+                        pass
+                continue
+            if str(sender) != TELEGRAM_OWNER_ID or str(chat.get("id")) != TELEGRAM_OWNER_ID:
+                continue
+            if time.time() - int(message.get("date") or 0) > TELEGRAM_MAX_COMMAND_AGE:
+                continue
+            try:
+                reply = telegram_handle_command(text)
+            except Exception as exc:
+                reply = f"Command failed: {str(exc)[:160]}"
+            try:
+                telegram_send(TELEGRAM_OWNER_ID, reply)
+            except Exception:
+                pass
+
+
+def _telegram_sms_forward_loop() -> None:
+    last_id = _telegram_state_load().get("last_sms_id")
+    while True:
+        try:
+            messages = sms_gateway_inbox(20, hold=90, release=False).get("messages", [])
+        except Exception:
+            time.sleep(TELEGRAM_SMS_POLL_SECONDS)
+            continue
+        ids = [int(m.get("id") or 0) for m in messages]
+        if last_id is None:
+            last_id = max(ids) if ids else 0
+            _telegram_state_update(last_sms_id=last_id)
+        else:
+            fresh = sorted(
+                (m for m in messages if int(m.get("id") or 0) > last_id),
+                key=lambda m: int(m.get("id") or 0),
+            )
+            for msg in fresh:
+                try:
+                    telegram_send(
+                        TELEGRAM_OWNER_ID,
+                        f"Text from {msg.get('from') or 'Unknown'} - {_telegram_when(msg.get('epoch'))}\n{msg.get('text') or ''}",
+                    )
+                except Exception:
+                    break
+                last_id = int(msg.get("id") or 0)
+                _telegram_state_update(last_sms_id=last_id)
+        time.sleep(TELEGRAM_SMS_POLL_SECONDS)
+
+
+def start_telegram_bot() -> None:
+    if not TELEGRAM_BOT_TOKEN:
+        return
+    threading.Thread(target=_telegram_bot_loop, name="telegram-bot", daemon=True).start()
+    if TELEGRAM_OWNER_ID and TELEGRAM_FORWARD_SMS:
+        threading.Thread(target=_telegram_sms_forward_loop, name="telegram-sms-forward", daemon=True).start()
 
 
 def start_login_command_window(dest: str) -> None:
@@ -24425,6 +24700,7 @@ def main() -> None:
             ).start()
     except Exception:
         pass
+    start_telegram_bot()
     if portal_lockdown_active() and PORTAL_LOGIN_SMS_TO:
         start_unlock_command_window(
             sms_normalize_number(PORTAL_LOGIN_SMS_TO) or "",

@@ -33,6 +33,13 @@ The phone runs Dopamine 2.4.9 (iOS 15.8.8, TrollStore). Dopamine is semi-untethe
 - While locked, the portal checks the phone every `PORTAL_UNLOCK_POLL_SECONDS` (default 120, minimum 15) for UNLOCK or HELP, switching USB power off between checks. A reply can take up to that long to be answered. After a restart it resumes and counts replies sent since the lock began. After an unlock, sign in again from scratch.
 - Sender numbers can be spoofed, so UNLOCK works only with the code that was texted to the real phone.
 
+## Telegram bot
+- Runs inside the portal process (so `/lock` and `/unlock` share the real lock state). It starts only when `TELEGRAM_BOT_TOKEN` is set in the portal env file, and uses long polling, so no inbound port or webhook is needed.
+- Only the owner is obeyed: `TELEGRAM_OWNER_ID` must match the sender and the private chat. Until it is set, the bot only replies to `/start` with the sender's Telegram ID. Group chats and other users are ignored. Commands older than 5 minutes are dropped, and the update offset is saved in `TELEGRAM_STATE_FILE`, so a restart cannot replay an old `/send`.
+- Commands: `/status`, `/inbox [n]`, `/send <number> <message>`, `/lock` (replies with a one-time unlock code), `/unlock <code>` (same wrong-guess limit as the text unlock), `/help`.
+- Incoming texts are forwarded to the owner chat (set `TELEGRAM_FORWARD_SMS=0` to turn this off). The first run records the newest text without sending history. The phone is polled every `TELEGRAM_SMS_POLL_SECONDS` (default 60) and USB power is held on while forwarding is on.
+- Sign-in alerts and SMS-triggered lock events are mirrored to the owner chat. Telegram is not end-to-end encrypted for bots, so forwarded texts, including codes, pass through Telegram's servers.
+
 ## Call audio experiments (`clmic/`)
 - `CLMic.dylib` hooks `DSP_Routing_VP::PushMicInput` in `mediaserverd` (AudioToolbox offset `0x1a8da4`, iOS 15.8.8 19H422). During a call the uplink is 16 kHz mono float32 in four single-channel buffers. Buffer 2 carries the voice; the others sit near the noise floor.
 - Logs go to `/private/var/tmp/clmic.log`: one `peaks` line per second with per-buffer levels, plus injection stats.
