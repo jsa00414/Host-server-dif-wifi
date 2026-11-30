@@ -61,16 +61,25 @@ static void hooked_mic(void *self, int idx, const AudioBufferList *abl, const Au
         clog("r=%ld inject_on=%d injected_frames=%llu fd=%d",
              (long)time(NULL), inject_on, (unsigned long long)injected_frames, feed_fd);
     }
-    if (!inject_on || !abl || abl->mNumberBuffers <= VOICE_BUFFER) return;
-    float *out = (float *)abl->mBuffers[VOICE_BUFFER].mData;
-    UInt32 frames = abl->mBuffers[VOICE_BUFFER].mDataByteSize / sizeof(float);
-    if (!out || frames == 0 || frames > MAX_FRAMES) return;
+    if (!inject_on || !abl || abl->mNumberBuffers == 0) return;
+    UInt32 frames = abl->mBuffers[0].mDataByteSize / sizeof(float);
+    if (frames == 0 || frames > MAX_FRAMES) return;
     int16_t pcm[MAX_FRAMES];
     ssize_t got = read(feed_fd, pcm, frames * sizeof(int16_t));
     if (got < 0) got = 0;
     UInt32 samples = (UInt32)(got / sizeof(int16_t));
+    float scratch[MAX_FRAMES];
     for (UInt32 i = 0; i < frames; i++) {
-        out[i] = i < samples ? (float)pcm[i] / 32768.0f : 0.0f;
+        scratch[i] = i < samples ? (float)pcm[i] / 32768.0f : 0.0f;
+    }
+    // Write the same coherent signal into every mic-array buffer so voice processing
+    // (beamforming / echo cancellation) does not diverge on an inconsistent array.
+    for (UInt32 b = 0; b < abl->mNumberBuffers; b++) {
+        float *out = (float *)abl->mBuffers[b].mData;
+        UInt32 bframes = abl->mBuffers[b].mDataByteSize / sizeof(float);
+        if (!out || bframes == 0 || bframes > MAX_FRAMES) continue;
+        UInt32 n = bframes < frames ? bframes : frames;
+        for (UInt32 i = 0; i < n; i++) out[i] = scratch[i];
     }
     injected_frames += samples;
 }
