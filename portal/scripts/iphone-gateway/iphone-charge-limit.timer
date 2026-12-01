@@ -1,0 +1,11 @@
+[Unit]
+Description=Turn iPhone USB power off when the lease has expired
+
+[Timer]
+OnBootSec=45
+OnUnitActiveSec=30s
+AccuracySec=5
+Persistent=true
+
+[Install]
+WantedBy=timers.target

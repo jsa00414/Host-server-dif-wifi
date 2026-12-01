@@ -1,0 +1,14 @@
+[Unit]
+Description=USB tunnel to the iPhone Squid proxy (LAN 192.168.8.162:3129 -> device 127.0.0.1:3128)
+After=usbmuxd.service iphone-ssh-tunnel.service
+Wants=usbmuxd.service
+
+[Service]
+ExecStart=/usr/bin/iproxy -s 192.168.8.162 3129:3128
+ExecStartPost=/bin/sh -c 'iptables -C INPUT -p tcp --dport 3129 ! -s 192.168.8.0/24 -j DROP 2>/dev/null || iptables -I INPUT 1 -p tcp --dport 3129 ! -s 192.168.8.0/24 -j DROP'
+ExecStopPost=/bin/sh -c 'iptables -D INPUT -p tcp --dport 3129 ! -s 192.168.8.0/24 -j DROP 2>/dev/null || true'
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
