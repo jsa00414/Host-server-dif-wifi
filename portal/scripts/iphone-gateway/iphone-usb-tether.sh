@@ -31,8 +31,12 @@ touch "$LOG"
 chmod 600 "$LOG" 2>/dev/null || true
 chmod 700 "$TETHER_DIR"
 
-exec 9>"$TETHER_DIR/lock"
-flock 9
+if [ "${1:-}" != "--" ]; then
+  flock -n -o "$TETHER_DIR/lock" "$0" -- "${1:-on}" || { log "tether already running"; exit 0; }
+  exit 0
+fi
+shift
+cmd="${1:-on}"
 
 cleanup() {
   if [ "$PORT_DISABLED" = 1 ] && [ -n "$PORT_PATH" ] && [ -f "$PORT_PATH/disable" ]; then
@@ -98,7 +102,7 @@ wait_ssh() {
 }
 
 hotspot_on() {
-  sshpass -f "$PASS" ssh $SSH_OPTS -p 2222 root@127.0.0.1 'python3 -' <<'PY'
+  timeout --kill-after=5 25 sshpass -f "$PASS" ssh $SSH_OPTS -p 2222 root@127.0.0.1 'python3 -' <<'PY'
 import plistlib, subprocess, sys
 p = "/var/mobile/Library/Preferences/com.apple.MobileInternetSharing.plist"
 d = plistlib.load(open(p, "rb"))
@@ -167,7 +171,7 @@ allow_hook() {
 take_lease() {
   local iface=$1
   allow_hook
-  pkill -f "dhclient .*${iface}" 2>/dev/null || true
+  pkill -9 -f "dhclient .*${iface}" 2>/dev/null || true
   sleep 1
   timeout --kill-after=5 20 dhclient -1 -v -sf "$HOOK" "$iface"
 }
