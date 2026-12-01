@@ -1,0 +1,14 @@
+[Unit]
+Description=Relay Plex over the Proxmox VPN address
+After=network-online.target openvpn-client@proxmox.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStartPre=/bin/sh -c 'ip -4 addr show dev tun0 | grep -q "inet 10.9.0.20/"'
+ExecStart=/usr/bin/socat TCP-LISTEN:32400,bind=10.9.0.20,fork,reuseaddr,keepalive,nodelay TCP:192.168.8.161:32400
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
