@@ -42,9 +42,11 @@ ssh root@192.168.8.160 bash /tmp/configure-plex-server.sh
 
 - **Claim/setup (use this):** **https://plex.vpstruelord.com/web**
 - LAN IP `http://192.168.8.161:32400/web` only works on **home Wi‑Fi** or **home VPN** (not from the public internet)
+- Media (if NAS mounted): `/mnt/media` inside the CT
 
 `plex-vpn-relay.service` listens on the Proxmox OpenVPN address `10.9.0.20:32400` and forwards to the container. The public site in `/opt/truemail/Caddyfile` (container `truemail-caddy-1`) tries `192.168.8.161:32400` first and this address when that path fails, which covers `eno1` having no carrier.
-- Media (if NAS mounted): `/mnt/media` inside the CT
+
+`plex-egress.sh` (timer `plex-egress.timer`) sends the container's internet through that same VPN so Plex can reach plex.tv while the LAN port is down. The container's gateway is the host (`192.168.8.162`). Traffic from `192.168.8.161` is routed out `tun0` and rewritten to `10.9.0.20`, which the VPS already NATs to the internet.
 - WD Elements USB (host `/mnt/plex-usb` → CT `/mnt/usb`): detach from Windows VM 100, then:
 
 ```bash
