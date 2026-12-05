@@ -1,0 +1,14 @@
+[Unit]
+Description=USB tunnel to jailbroken iPhone SSH (localhost:2222 -> device:22)
+After=usbmuxd.service
+Wants=usbmuxd.service
+BindsTo=usbmuxd.service
+PartOf=usbmuxd.service
+
+[Service]
+ExecStart=/usr/bin/iproxy -s 127.0.0.1 2222:22
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

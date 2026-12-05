@@ -17,6 +17,7 @@ Phone Gateway PWA (sms.vpstruelord.com)
 ## Proxmox host
 - `iphone-ssh-tunnel.service`: `iproxy -s 127.0.0.1 2222:22`
 - `iphone-sms-tunnel.service`: `iproxy -s 127.0.0.1 8080:8080`
+- `iphone-usb-mux-watch.timer` runs `iphone-usb-mux-watch.sh` every 30 seconds. If the phone is plugged in (`05ac:12a8`) but SSH on `127.0.0.1:2222` fails, it restarts `usbmuxd` and the iproxy tunnel units. The tunnel units bind to `usbmuxd.service` so they come back with it.
 - `/root/sms_api_token`, `/root/.ssh/iphone_ed25519`, `/root/iphone-credentials.txt` (all root-only)
 - `iphone-charge-limit.timer` runs `iphone-charge-limit.sh idle` every 30 seconds. USB power stays off until a text, call, hangup, or activity read runs `iphone-charge-limit.sh on`. `iphone-charge-check.timer` runs `charge-check` every 5 hours. If the battery is under 30%, USB power stays on until that next check. `touch /var/lib/iphone-charge/force-on` keeps the port powered. The script does not cut power during DFU, recovery, or palera1n.
 - `iphone-usb-tether.sh on` turns Personal Hotspot on over SSH (writes `State`/`UState` 1023 in `com.apple.MobileInternetSharing` and kickstarts `misd`), power-cycles the iPhone USB port, and takes a DHCP lease on the `ipheth` NIC. `iphone-tether-dhclient.sh` installs that address only. The phone root password is one line in `/root/.iphone-root-pass` (mode 600). dhclient's AppArmor profile is given execute permission for the hook in `/etc/apparmor.d/local/usr.sbin.dhclient`. Personal Hotspot has to be allowed on the phone, and the phone has to stay plugged in.

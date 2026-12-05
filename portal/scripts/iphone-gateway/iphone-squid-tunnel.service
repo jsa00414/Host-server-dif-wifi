@@ -2,6 +2,9 @@
 Description=USB tunnel to the iPhone Squid proxy (LAN 192.168.8.162:3129 -> device 127.0.0.1:3128)
 After=usbmuxd.service iphone-ssh-tunnel.service
 Wants=usbmuxd.service
+BindsTo=usbmuxd.service
+PartOf=usbmuxd.service
+
 
 [Service]
 ExecStart=/usr/bin/iproxy -s 192.168.8.162 3129:3128
