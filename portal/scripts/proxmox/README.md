@@ -83,6 +83,25 @@ Motherboard lighting can only be owned by **one** side at a time (host script vs
 
 AW-ELC uses USB slot **`usb5`** by default (Bluetooth occupies **`usb4`**).
 
+## Hide HDMI Windows VM (VM 103 / `.188`)
+
+`hide-vm103-from-software.sh` makes **win11-hdmi** look like bare metal to guest software (same idea as VM 102):
+
+- `cpu: host,hidden=1,flags=+pcid` (clear hypervisor CPUID bit)
+- Lenovo ThinkCentre M720q SMBIOS (matches the iGPU host)
+- NIC MAC `00:1B:21:12:B4:33` (Intel OUI, not Proxmox `BC:24:11`)
+- QEMU guest agent off
+- `kvm-apic.vapic=false`
+
+Requires a VM restart. On Proxmox:
+
+```bash
+./hide-vm103-from-software.sh
+# Config only (no reboot):
+REBOOT=0 ./hide-vm103-from-software.sh
+```
+
+After the Proxmox change, run `hide-vm103-guest.ps1` **elevated** inside Windows once (disables Hyper-V/VBS so `HypervisorPresent` can clear), keep `192.168.8.188` via static IP or DHCP reservation for that MAC, then reboot.
 ## Windows RDP target (VM 102)
 
 `create-rdp-target-vm.sh` builds **win11-rdp** (`Admin` / `RdpTarget2026!` by default) for Remote Desktop from VM 100.
