@@ -87,8 +87,10 @@ AW-ELC uses USB slot **`usb5`** by default (Bluetooth occupies **`usb4`**).
 
 `hide-vm103-from-software.sh` makes **win11-hdmi** look like bare metal to guest software (same idea as VM 102):
 
-- `cpu: host,hidden=1,flags=+pcid` (clear hypervisor CPUID bit)
+- `cpu: host,hidden=1,hv-vendor-id=GenuineIntel,flags=+pcid` (hide KVM CPUID / Hyper-V vendor leaf)
 - Lenovo ThinkCentre M720q SMBIOS (matches the iGPU host)
+- Disk serial/model/firmware spoofed as Samsung (`S4EVNX0N803188` / `SAMSUNG_MZVLB256HAHQ-000L7`) instead of `QEMU HARDDISK`
+- CDROM removed (drops `QEMU QL-DT-ST-DVD`)
 - NIC MAC `00:1B:21:12:B4:33` (Intel OUI, not Proxmox `BC:24:11`)
 - QEMU guest agent off
 - `kvm-apic.vapic=false`
