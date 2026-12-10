@@ -4437,13 +4437,14 @@
         if (!rows.length) {
           domEl.innerHTML = `<div class="sec-empty">No sensitive domains in hookups.</div>`;
         } else {
-          domEl.innerHTML = `<table class="sec-table"><thead><tr><th>Risk</th><th>Domain</th><th>VPN only</th><th>Circle only</th><th>Target</th></tr></thead><tbody>${
+          domEl.innerHTML = `<table class="sec-table"><thead><tr><th>Risk</th><th>Domain</th><th>VPN only</th><th>Circle only</th><th>Target</th><th>Note</th></tr></thead><tbody>${
             rows.map((d) => `<tr>
               <td>${secSev(d.risk)}</td>
               <td><code>${escHtml(d.domain)}</code></td>
               <td>${d.vpn_only || d.circle_only ? "yes" : "no"}</td>
               <td>${d.circle_only ? "yes" : "no"}</td>
               <td class="sec-users">${escHtml(d.target || "")}</td>
+              <td class="sec-users">${escHtml(d.note || d.detail || (d.risk === "ok" && !(d.vpn_only || d.circle_only) ? "expected public" : "—"))}</td>
             </tr>`).join("")
           }</tbody></table>`;
         }

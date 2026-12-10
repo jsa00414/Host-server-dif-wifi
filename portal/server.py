@@ -1845,6 +1845,8 @@ PLEX_PUBLIC_HOST = (
 )
 PLEX_HOST = os.environ.get("PLEX_HOST", "192.168.8.161").strip() or "192.168.8.161"
 PLEX_PORT = int(os.environ.get("PLEX_PORT", "32400") or "32400")
+# Optional VPN-side relay (Proxmox plex-vpn-relay on tun0) when LAN path is down.
+PLEX_RELAY_HOST = os.environ.get("PLEX_RELAY_HOST", "10.9.0.20").strip()
 GRAFANA_PUBLIC_HOST = (
     os.environ.get("GRAFANA_PUBLIC_HOST", "grafana.vpstruelord.com").strip()
     or "grafana.vpstruelord.com"
@@ -5566,8 +5568,68 @@ def _plex_is_claimed() -> bool:
     return 'claimed="1"' in _plex_identity_xml()
 
 
+def _plex_upstream_targets(host: str, port: int) -> str:
+    """LAN PMS plus optional Proxmox VPN relay for Caddy failover."""
+    primary = f"https://{host}:{port}"
+    relay = (PLEX_RELAY_HOST or "").strip()
+    if relay and relay not in (host, "127.0.0.1", "localhost"):
+        return f"{primary} https://{relay}:{port}"
+    return primary
+
+
+def _plex_api_path_matcher(indent: str) -> list[str]:
+    """Allow only normal Plex Media Server HTTP(S) paths — drop scanner junk."""
+    # Keep media extensions + the PMS API surface clients actually use.
+    paths = (
+        "/ "
+        "/identity* "
+        "/web* "
+        "/library/* "
+        "/video/* "
+        "/photo/* "
+        "/music/* "
+        "/status* "
+        "/devices* "
+        "/clients* "
+        "/player* "
+        "/playQueues* "
+        "/playlists* "
+        "/hubs* "
+        "/media/* "
+        "/services* "
+        "/channels* "
+        "/system* "
+        "/myplex* "
+        "/security* "
+        "/user* "
+        "/accounts* "
+        "/activities* "
+        "/updater* "
+        "/resources* "
+        "/neighbors* "
+        "/servers* "
+        "/conn* "
+        "/subscription* "
+        "/repository* "
+        "/butler* "
+        "/:/websockets* "
+        "/:/timeline* "
+        "/:/progress* "
+        "/:/eventsource* "
+        "/:/prefs* "
+        "/query* "
+        "*.mkv *.mp4 *.ts *.m3u8 *.m4s "
+        "/library/parts/* /library/streams/*"
+    )
+    return [f"{indent}@plexok path {paths.strip()}"]
+
+
 def _plex_hookup_site_lines(rule: dict) -> list[str]:
-    """Caddy site for the Proxmox Plex LXC at plex.vpstruelord.com (not a portal tab)."""
+    """Caddy site for the Proxmox Plex LXC at plex.vpstruelord.com (not a portal tab).
+
+    Port 32400 stays reachable through this HTTPS front door, but only for
+    normal Plex API/media paths — everything else is aborted.
+    """
     host = PLEX_HOST
     port = int(rule.get("target_port") or PLEX_PORT)
     public = PLEX_PUBLIC_HOST
@@ -5575,31 +5637,42 @@ def _plex_hookup_site_lines(rule: dict) -> list[str]:
     machine = _plex_machine_identifier()
     admin = _plex_local_admin_token()
     claimed = _plex_is_claimed()
-    # Always attach LocalAdminToken when available so the web UI can auth
-    # through the reverse proxy (without it, claimed PMS shows "Not authorized").
-    # Unclaimed: also land on #!/setup/<machine>.
     from urllib.parse import quote
 
+    # Never put LocalAdminToken in public redirects once claimed (Plex.tv auth).
     if admin and not claimed and machine:
         setup_path = (
             f"/web/index.html?X-Plex-Token={quote(admin)}#!/setup/{machine}"
         )
-    elif admin:
+    elif admin and not claimed:
         setup_path = f"/web/index.html?X-Plex-Token={quote(admin)}"
     elif not claimed and machine:
         setup_path = f"/web/index.html#!/setup/{machine}"
     else:
         setup_path = "/web/index.html"
     # After claim, PMS often requires TLS on :32400 ("secure connections required").
-    upstream = f"https://{host}:{port}"
+    upstream = _plex_upstream_targets(host, port)
+    dual = " " in upstream
     # Indent: site → optional vpn handle → path handle → reverse_proxy options
     base = "\t\t" if vpn_only else "\t"
     opt = base + "\t\t"  # options inside reverse_proxy inside path handle
     # Pass through client headers (especially X-Plex-*). Do NOT rewrite
     # X-Plex-Client-Identifier to empty — that breaks PlayQueue ("loading items").
     proxy_common = [
+        *(
+            [
+                f"{opt}lb_policy first",
+                f"{opt}lb_try_duration 4s",
+                f"{opt}lb_try_interval 100ms",
+                f"{opt}fail_duration 20s",
+                f"{opt}max_fails 1",
+            ]
+            if dual
+            else []
+        ),
         f"{opt}transport http {{",
         f"{opt}\ttls_insecure_skip_verify",
+        *( [f"{opt}\tdial_timeout 2s"] if dual else [] ),
         f"{opt}}}",
         # Keep public Host so PMS/web client stay aligned with plex.vpstruelord.com
         f"{opt}header_up Host {{host}}",
@@ -5611,10 +5684,21 @@ def _plex_hookup_site_lines(rule: dict) -> list[str]:
         f"{opt}header_down Location https://{public} https://{public}",
         f"{opt}header_down Location http://{host}:{port} https://{public}",
         f"{opt}header_down Location https://{host}:{port} https://{public}",
-        f"{opt}header_down Location http://{host} https://{public}",
-        f"{opt}header_down -X-Frame-Options",
-        f"{opt}header_down -Content-Security-Policy",
     ]
+    if dual and PLEX_RELAY_HOST:
+        proxy_common.extend(
+            [
+                f"{opt}header_down Location http://{PLEX_RELAY_HOST}:{port} https://{public}",
+                f"{opt}header_down Location https://{PLEX_RELAY_HOST}:{port} https://{public}",
+            ]
+        )
+    proxy_common.extend(
+        [
+            f"{opt}header_down Location http://{host} https://{public}",
+            f"{opt}header_down -X-Frame-Options",
+            f"{opt}header_down -Content-Security-Policy",
+        ]
+    )
     lines = [f"{public} {{"]
     if vpn_only:
         lines.extend(_caddy_denied_wan_lines("\t"))
@@ -5643,10 +5727,16 @@ def _plex_hookup_site_lines(rule: dict) -> list[str]:
             f"{opt}flush_interval -1",
             f"{base}\t}}",
             f"{base}}}",
-            f"{base}handle {{",
+            # Remaining PMS API — still Plex-only; no open reverse_proxy catch-all.
+            *_plex_api_path_matcher(base),
+            f"{base}handle @plexok {{",
             f"{base}\treverse_proxy {upstream} {{",
             *proxy_common,
             f"{base}\t}}",
+            f"{base}}}",
+            # Anything else on this vhost (scanners, non-Plex probes) is dropped.
+            f"{base}handle {{",
+            *_caddy_unreachable_respond_lines(f"{base}\t"),
             f"{base}}}",
         ]
     )
@@ -9911,23 +10001,31 @@ def _security_domain_exposure() -> list[dict]:
             continue
         circle_only = bool(r.get("circle_only"))
         vpn_only = bool(r.get("vpn_only")) or circle_only
+        note = ""
         if circle_only:
             risk = "ok"
         elif vpn_only:
             risk = "ok"
+        elif domain == PLEX_PUBLIC_HOST.lower():
+            # Intentional public remote access for Plex apps; PMS authenticates.
+            # :32400 is only proxied for normal Plex API/media paths.
+            risk = "ok"
+            note = "Plex remote (public, PMS auth; API/media paths only)"
         else:
             risk = "high"
-        out.append(
-            {
-                "domain": domain,
-                "name": r.get("name") or "",
-                "enabled": bool(r.get("enabled", True)),
-                "vpn_only": vpn_only,
-                "circle_only": circle_only,
-                "target": f"{r.get('target_host')}:{r.get('target_port')}",
-                "risk": risk,
-            }
-        )
+        row = {
+            "domain": domain,
+            "name": r.get("name") or "",
+            "enabled": bool(r.get("enabled", True)),
+            "vpn_only": vpn_only,
+            "circle_only": circle_only,
+            "target": f"{r.get('target_host')}:{r.get('target_port')}",
+            "risk": risk,
+        }
+        if note:
+            row["note"] = note
+            row["detail"] = note
+        out.append(row)
     return out
 
 
