@@ -39,6 +39,36 @@ if [[ ! -f /etc/fail2ban/filter.d/recidive.conf ]]; then
   exit 1
 fi
 
+# systemd journal backend abort()s on this VPS (libsystemd sd-journal assert).
+# Force auth.log polling for sshd and file polling for recidive.
+BACKEND_DROPIN="/etc/fail2ban/jail.d/00-backend-file.conf"
+cat >"$BACKEND_DROPIN" <<'CONF'
+# Avoid systemd journal backend — it abort()s on this host's libsystemd.
+[DEFAULT]
+backend = polling
+allowipv6 = auto
+
+[sshd]
+enabled = true
+backend = polling
+logpath = /var/log/auth.log
+CONF
+echo "wrote $BACKEND_DROPIN"
+
+# Debian ships backend=systemd here; keep nftables but force polling.
+if [[ -f /etc/fail2ban/jail.d/defaults-debian.conf ]]; then
+  cat >/etc/fail2ban/jail.d/defaults-debian.conf <<'CONF'
+[DEFAULT]
+banaction = nftables
+banaction_allports = nftables[type=allports]
+backend = polling
+
+[sshd]
+enabled = true
+CONF
+  echo "rewrote /etc/fail2ban/jail.d/defaults-debian.conf (polling)"
+fi
+
 cat >"$JAIL_DROPIN" <<CONF
 # Managed by harden-ssh-forever-bans.sh
 # Policy: 3 fails → ${SSHD_BANTIME}; 5 rounds in ${RECIDIVE_FINDTIME} → permanent
@@ -47,12 +77,14 @@ enabled = true
 bantime = ${SSHD_BANTIME}
 findtime = ${SSHD_FINDTIME}
 maxretry = ${SSHD_MAXRETRY}
+backend = polling
+logpath = /var/log/auth.log
 
 [recidive]
 enabled = true
 filter = recidive
 logpath = /var/log/fail2ban.log
-backend = auto
+backend = polling
 banaction = %(banaction_allports)s
 bantime = -1
 findtime = ${RECIDIVE_FINDTIME}
