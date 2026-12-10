@@ -1940,7 +1940,7 @@
         </div>
 
         <div class="panel" style="margin-bottom:14px">
-          <div class="panel-head"><h3>fail2ban — sshd + permanent jail</h3></div>
+          <div class="panel-head"><h3>fail2ban — currently banned</h3></div>
           <div class="panel-body">
             <div class="meta-grid" id="secF2bMeta"></div>
             <div id="secBanned"></div>
@@ -4017,27 +4017,38 @@
       const f2b = data.fail2ban || {};
       const sshd = f2b.sshd || {};
       const recidive = f2b.recidive || {};
+      const permanentCount = Number(
+        recidive.currently_banned ?? f2b.permanent_banned ?? (recidive.banned_ips || []).length ?? 0
+      );
+      const sshdCount = Number(sshd.currently_banned ?? (sshd.banned_ips || []).length ?? 0);
+      const bannedNow = Number(f2b.currently_banned ?? (sshdCount + permanentCount));
+      const totalBans = Number(
+        (sshd.total_banned || 0) + (recidive.total_banned || permanentCount || 0)
+      ) || bannedNow;
+      const failedJail = Number(sshd.total_failed ?? sshd.currently_failed ?? 0);
       const f2bMeta = document.getElementById("secF2bMeta");
       if (f2bMeta) {
         f2bMeta.innerHTML = `
           <div class="meta-box"><label>fail2ban</label><div>${f2b.active ? "active" : "inactive"}</div></div>
-          <div class="meta-box"><label>sshd banned</label><div>${escHtml(sshd.currently_banned ?? 0)}</div></div>
-          <div class="meta-box"><label>Permanent (recidive)</label><div>${escHtml(recidive.currently_banned ?? f2b.permanent_banned ?? 0)}</div></div>
-          <div class="meta-box"><label>Failed (sshd)</label><div>${escHtml(sshd.total_failed ?? 0)}</div></div>`;
+          <div class="meta-box"><label>Currently banned</label><div>${escHtml(bannedNow)}</div></div>
+          <div class="meta-box"><label>Permanent</label><div>${escHtml(permanentCount)}</div></div>
+          <div class="meta-box"><label>Failed (jail)</label><div>${escHtml(failedJail)}</div></div>
+          <div class="meta-box"><label>sshd / total</label><div>${escHtml(sshdCount)} / ${escHtml(totalBans)}</div></div>`;
       }
       const bannedDetails = (data.attackers && data.attackers.banned_details) || [];
       const permanentSet = new Set(recidive.banned_ips || []);
       const bannedEl = document.getElementById("secBanned");
       if (bannedEl) {
-        if (!bannedDetails.length && !(recidive.banned_ips || []).length) {
+        const ips = [...new Set([
+          ...(f2b.banned_ips || []),
+          ...(recidive.banned_ips || []),
+          ...(sshd.banned_ips || []),
+          ...(bannedDetails || []).map((b) => b.ip),
+        ])].filter(Boolean);
+        if (!ips.length) {
           bannedEl.innerHTML = `<div class="sec-empty">No IPs currently banned.</div>`;
         } else {
           const detailMap = Object.fromEntries((bannedDetails || []).map((b) => [b.ip, b]));
-          const ips = [...new Set([
-            ...(bannedDetails || []).map((b) => b.ip),
-            ...(recidive.banned_ips || []),
-            ...(sshd.banned_ips || []),
-          ])].filter(Boolean);
           // Prefer permanent + highest attempt counts first; cap table size.
           ips.sort((a, b) => {
             const pa = permanentSet.has(a) ? 1 : 0;

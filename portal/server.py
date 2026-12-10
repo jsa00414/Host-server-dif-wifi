@@ -9510,39 +9510,50 @@ def create_ssh_login_user(
 
 
 def _security_parse_jail_status(stdout: str) -> dict:
-    """Parse fail2ban-client status <jail> counters + banned IP list."""
+    """Parse fail2ban-client status <jail> counters + banned IP list.
+
+    fail2ban prints tree prefixes like ``|- Currently banned:\\t2``, so match on
+    the label anywhere in the line rather than startswith.
+    """
     currently_banned = 0
     total_banned = 0
     total_failed = 0
     currently_failed = 0
     banned: list[str] = []
+
+    def _int_after(label: str, line: str) -> int | None:
+        if label not in line:
+            return None
+        try:
+            return int(line.split(label, 1)[1].strip().lstrip(":").strip())
+        except ValueError:
+            return None
+
     for line in (stdout or "").splitlines():
         s = line.strip()
-        if s.startswith("Currently banned:"):
-            try:
-                currently_banned = int(s.split(":", 1)[1].strip())
-            except ValueError:
-                pass
-        elif s.startswith("Total banned:"):
-            try:
-                total_banned = int(s.split(":", 1)[1].strip())
-            except ValueError:
-                pass
-        elif s.startswith("Currently failed:"):
-            try:
-                currently_failed = int(s.split(":", 1)[1].strip())
-            except ValueError:
-                pass
-        elif s.startswith("Total failed:"):
-            try:
-                total_failed = int(s.split(":", 1)[1].strip())
-            except ValueError:
-                pass
-        elif "Banned IP list:" in s:
+        if "Banned IP list:" in s:
             banned = [x.strip() for x in s.split(":", 1)[-1].split() if x.strip()]
+            continue
+        for label, slot in (
+            ("Currently banned:", "currently_banned"),
+            ("Total banned:", "total_banned"),
+            ("Currently failed:", "currently_failed"),
+            ("Total failed:", "total_failed"),
+        ):
+            val = _int_after(label, s)
+            if val is None:
+                continue
+            if slot == "currently_banned":
+                currently_banned = val
+            elif slot == "total_banned":
+                total_banned = val
+            elif slot == "currently_failed":
+                currently_failed = val
+            elif slot == "total_failed":
+                total_failed = val
     return {
         "currently_banned": currently_banned or len(banned),
-        "total_banned": total_banned,
+        "total_banned": total_banned or currently_banned or len(banned),
         "currently_failed": currently_failed,
         "total_failed": total_failed,
         "banned_ips": banned,
