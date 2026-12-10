@@ -1,5 +1,5 @@
 # Permanent ssh / recidive bans (seed for harden-ssh-forever-bans.sh)
-# Updated: 2026-12-10T02:35:48Z
+# Updated: 2026-12-10T02:57:35Z
 # Includes weekly auto-jail: >15 SSH fails in last 7 days
 2.57.121.25
 2.57.121.112

@@ -9509,59 +9509,93 @@ def create_ssh_login_user(
     return result
 
 
+def _security_parse_jail_status(stdout: str) -> dict:
+    """Parse fail2ban-client status <jail> counters + banned IP list."""
+    currently_banned = 0
+    total_banned = 0
+    total_failed = 0
+    currently_failed = 0
+    banned: list[str] = []
+    for line in (stdout or "").splitlines():
+        s = line.strip()
+        if s.startswith("Currently banned:"):
+            try:
+                currently_banned = int(s.split(":", 1)[1].strip())
+            except ValueError:
+                pass
+        elif s.startswith("Total banned:"):
+            try:
+                total_banned = int(s.split(":", 1)[1].strip())
+            except ValueError:
+                pass
+        elif s.startswith("Currently failed:"):
+            try:
+                currently_failed = int(s.split(":", 1)[1].strip())
+            except ValueError:
+                pass
+        elif s.startswith("Total failed:"):
+            try:
+                total_failed = int(s.split(":", 1)[1].strip())
+            except ValueError:
+                pass
+        elif "Banned IP list:" in s:
+            banned = [x.strip() for x in s.split(":", 1)[-1].split() if x.strip()]
+    return {
+        "currently_banned": currently_banned or len(banned),
+        "total_banned": total_banned,
+        "currently_failed": currently_failed,
+        "total_failed": total_failed,
+        "banned_ips": banned,
+    }
+
+
 def _security_fail2ban() -> dict:
     status = _security_run(["fail2ban-client", "status"], timeout=6)
     sshd = _security_run(["fail2ban-client", "status", "sshd"], timeout=6)
     banip = _security_run(["fail2ban-client", "get", "sshd", "banip"], timeout=6)
+    recidive = _security_run(["fail2ban-client", "status", "recidive"], timeout=6)
+    recidive_banip = _security_run(
+        ["fail2ban-client", "get", "recidive", "banip"], timeout=8
+    )
     active = status.returncode == 0
     jails: list[str] = []
     if active:
         for line in (status.stdout or "").splitlines():
             if "Jail list:" in line:
                 jails = [j.strip() for j in line.split(":", 1)[-1].split(",") if j.strip()]
-    banned: list[str] = []
+    sshd_info = _security_parse_jail_status(sshd.stdout or "")
     if banip.returncode == 0 and (banip.stdout or "").strip():
-        banned = [x.strip() for x in (banip.stdout or "").split() if x.strip()]
-    currently_banned = 0
-    total_banned = 0
-    total_failed = 0
-    currently_failed = 0
-    if sshd.returncode == 0:
-        for line in (sshd.stdout or "").splitlines():
-            s = line.strip()
-            if s.startswith("Currently banned:"):
-                try:
-                    currently_banned = int(s.split(":", 1)[1].strip())
-                except ValueError:
-                    pass
-            elif s.startswith("Total banned:"):
-                try:
-                    total_banned = int(s.split(":", 1)[1].strip())
-                except ValueError:
-                    pass
-            elif s.startswith("Currently failed:"):
-                try:
-                    currently_failed = int(s.split(":", 1)[1].strip())
-                except ValueError:
-                    pass
-            elif s.startswith("Total failed:"):
-                try:
-                    total_failed = int(s.split(":", 1)[1].strip())
-                except ValueError:
-                    pass
-            elif "Banned IP list:" in s and not banned:
-                banned = [x.strip() for x in s.split(":", 1)[-1].split() if x.strip()]
+        sshd_info["banned_ips"] = [
+            x.strip() for x in (banip.stdout or "").split() if x.strip()
+        ]
+        sshd_info["currently_banned"] = len(sshd_info["banned_ips"]) or int(
+            sshd_info.get("currently_banned") or 0
+        )
+    recidive_info = _security_parse_jail_status(recidive.stdout or "")
+    if recidive_banip.returncode == 0 and (recidive_banip.stdout or "").strip():
+        recidive_info["banned_ips"] = [
+            x.strip() for x in (recidive_banip.stdout or "").split() if x.strip()
+        ]
+        recidive_info["currently_banned"] = len(recidive_info["banned_ips"]) or int(
+            recidive_info.get("currently_banned") or 0
+        )
+    # Combined view: temporary sshd bans + permanent recidive bans.
+    combined = list(
+        dict.fromkeys(
+            list(sshd_info.get("banned_ips") or [])
+            + list(recidive_info.get("banned_ips") or [])
+        )
+    )
     return {
         "ok": active,
         "active": active,
         "jails": jails,
-        "sshd": {
-            "currently_banned": currently_banned or len(banned),
-            "total_banned": total_banned,
-            "currently_failed": currently_failed,
-            "total_failed": total_failed,
-            "banned_ips": banned,
-        },
+        "sshd": sshd_info,
+        "recidive": recidive_info,
+        "currently_banned": int(sshd_info.get("currently_banned") or 0)
+        + int(recidive_info.get("currently_banned") or 0),
+        "permanent_banned": int(recidive_info.get("currently_banned") or 0),
+        "banned_ips": combined,
         "error": None
         if active
         else ((status.stderr or status.stdout or "fail2ban inactive")[:240]),
@@ -9935,7 +9969,10 @@ def build_security_status() -> dict:
     listeners, ufw = _security_listeners_and_ufw()
     files = _security_file_checks()
     domains = _security_domain_exposure()
-    banned = list((f2b.get("sshd") or {}).get("banned_ips") or [])
+    # Prefer combined sshd+recidive list so Security tab shows permanent jail too.
+    banned = list(f2b.get("banned_ips") or [])
+    if not banned:
+        banned = list((f2b.get("sshd") or {}).get("banned_ips") or [])
     attackers = _security_attacker_stats(banned)
 
     # WAN probes for high-interest ports
