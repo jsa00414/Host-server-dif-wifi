@@ -71,10 +71,8 @@ fi
 cp -a /mnt/iso/boot/bootfix.dll "$WORK/pe/boot/" 2>/dev/null || true
 cp -a /mnt/iso/sources/boot.wim "$WORK/boot.wim"
 
-# Inject startnet.cmd into WinPE (image 1)
-mkdir -p "$WORK/wim-mnt"
-wimlib-imagex mount "$WORK/boot.wim" 1 "$WORK/wim-mnt"
-cat >"$WORK/wim-mnt/Windows/System32/startnet.cmd" <<'CMD'
+# Inject startnet.cmd into WinPE (image 1) via wimupdate
+cat >"$WORK/startnet.cmd" <<'CMD'
 @echo off
 wpeinit
 ping -n 4 127.0.0.1 >nul
@@ -104,7 +102,7 @@ if not "%EFIDRV%"=="" echo FAIL> %EFIDRV%:\bcdboot-fail.txt
 :done
 wpeutil shutdown
 CMD
-wimlib-imagex unmount "$WORK/wim-mnt" --commit
+printf 'add %s /Windows/System32/startnet.cmd\n' "$WORK/startnet.cmd" | wimupdate "$WORK/boot.wim" 1
 cp -a "$WORK/boot.wim" "$WORK/pe/sources/boot.wim"
 
 xorriso -as mkisofs -o "$WORK/winpe-bcdboot.iso" \
@@ -127,12 +125,13 @@ qemu-system-x86_64 \
   -smp 2 \
   -drive if=pflash,format=raw,unit=0,readonly=on,file="$OVMF_CODE" \
   -drive if=pflash,format=raw,unit=1,file="$WORK/OVMF_VARS.fd" \
+  -device ahci,id=ahci0 \
   -drive file="$WORK/winpe-bcdboot.iso",media=cdrom,readonly=on,if=none,id=cd0 \
-  -device ide-cd,drive=cd0,bootindex=0 \
+  -device ide-cd,drive=cd0,bus=ahci0.0,bootindex=0 \
   -drive file="$WIN_PART",format=raw,if=none,id=windisk,cache=none \
-  -device ide-hd,drive=windisk,bootindex=1 \
+  -device ide-hd,drive=windisk,bus=ahci0.1,bootindex=1 \
   -drive file="$EFI_PART",format=raw,if=none,id=efidisk,cache=none \
-  -device ide-hd,drive=efidisk,bootindex=2 \
+  -device ide-hd,drive=efidisk,bus=ahci0.2,bootindex=2 \
   -display none \
   -vga std \
   -serial file:"$WORK/qemu-serial.log" \
