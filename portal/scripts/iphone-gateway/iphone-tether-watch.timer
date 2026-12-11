@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the LAN path and start the iPhone hotspot if it is down
+
+[Timer]
+OnBootSec=60
+OnUnitActiveSec=15s
+AccuracySec=2
+
+[Install]
+WantedBy=timers.target

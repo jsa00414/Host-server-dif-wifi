@@ -43,6 +43,12 @@ ssh root@192.168.8.160 bash /tmp/configure-plex-server.sh
 - **Claim/setup (use this):** **https://plex.vpstruelord.com/web**
 - LAN IP `http://192.168.8.161:32400/web` only works on **home Wi‑Fi** or **home VPN** (not from the public internet)
 - Media (if NAS mounted): `/mnt/media` inside the CT
+
+`plex-vpn-relay.service` listens on the Proxmox OpenVPN address `10.9.0.20:32400` and forwards to the container. The public site in `/opt/truemail/Caddyfile` (container `truemail-caddy-1`) tries `192.168.8.161:32400` first and this address when that path fails, which covers `eno1` having no carrier.
+
+`plex-egress.sh` (timer `plex-egress.timer`) sends the container's internet through that same VPN so Plex can reach plex.tv while the LAN port is down. The container's gateway is the host (`192.168.8.162`). Traffic from `192.168.8.161` is routed out `tun0` and rewritten to `10.9.0.20`, which the VPS already NATs to the internet.
+
+`plex-ct-autostart.service` mounts the Elements USB and starts CT 101 at boot. If the NAS CIFS share at `/mnt/plex-nas` is down, it replaces the stuck autofs point with a real empty directory so the container still starts with USB libraries.
 - WD Elements USB (host `/mnt/plex-usb` → CT `/mnt/usb`): detach from Windows VM 100, then:
 
 ```bash
@@ -76,6 +82,42 @@ aw-elc-usb-owner status|to-windows|to-host
 Motherboard lighting can only be owned by **one** side at a time (host script vs Windows VM FX Lighting). Portal **Settings → Chassis lighting** calls these binaries over SSH (`on` = spectrum).
 
 AW-ELC uses USB slot **`usb5`** by default (Bluetooth occupies **`usb4`**).
+
+## Hide HDMI Windows VM (VM 103 / `.188`)
+
+`hide-vm103-from-software.sh` makes **win11-hdmi** look like bare metal to guest software (same idea as VM 102):
+
+- `cpu: host,hidden=1,hv-vendor-id=GenuineIntel,flags=+pcid` (hide KVM CPUID / Hyper-V vendor leaf)
+- Lenovo ThinkCentre M720q SMBIOS (matches the iGPU host)
+- Disk serial/model/firmware spoofed as Samsung (`S4EVNX0N803188` / `SAMSUNG_MZVLB256HAHQ-000L7`) instead of `QEMU HARDDISK`
+- CDROM removed (drops `QEMU QL-DT-ST-DVD`)
+- NIC MAC `00:1B:21:12:B4:33` (Intel OUI, not Proxmox `BC:24:11`)
+- QEMU guest agent off
+- `kvm-apic.vapic=false`
+
+Requires a VM restart. On Proxmox:
+
+```bash
+./hide-vm103-from-software.sh
+# Config only (no reboot):
+REBOOT=0 ./hide-vm103-from-software.sh
+```
+
+After the Proxmox change, run `hide-vm103-guest.ps1` **elevated** inside Windows once (disables Hyper-V/VBS so `HypervisorPresent` can clear), keep `192.168.8.188` via static IP or DHCP reservation for that MAC, then reboot.
+## Windows RDP target (VM 102)
+
+`create-rdp-target-vm.sh` builds **win11-rdp** (`Admin` / `RdpTarget2026!` by default) for Remote Desktop from VM 100.
+
+If RDP says the password expired, keep the **same** password and run on Proxmox:
+
+```bash
+# On Proxmox host:
+./fix-rdp-password-expiry.sh
+# Optional overrides:
+# RDP_ADMIN_USER=Admin RDP_ADMIN_PASS='RdpTarget2026!' VMID=102 ./fix-rdp-password-expiry.sh
+```
+
+That sets **Password never expires**, clears “must change password”, and re-applies the existing password via a one-shot AutoLogon script.
 
 ## Bluetooth (Windows VM)
 
