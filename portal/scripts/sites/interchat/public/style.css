@@ -411,7 +411,8 @@ html,body{height:100%}
 }
 
 /* Better call & video view */
-.callView{position:fixed;inset:0;z-index:90;background:#0b1020;color:#fff;overflow:hidden}
+.callView{position:fixed;inset:0;z-index:120;background:#0b1020;color:#fff;overflow:hidden}
+body.call-open .bottomNav,body.call-open .fab,body.call-open .sheetBackdrop{display:none!important}
 #remoteVideo{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#0b1020}
 .callShade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(5,8,25,.55),transparent 30%,transparent 62%,rgba(5,8,25,.72))}
 .callTop{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;

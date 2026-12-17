@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=28">
+<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=29">
 <script>
 try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boot-pending')}catch(e){}
 </script></head>
@@ -189,31 +189,6 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
       </div>
     </div>
 
-    <div id="callView" class="callView hidden" role="dialog" aria-label="Call">
-      <video id="remoteVideo" autoplay playsinline></video>
-      <div class="callShade"></div>
-      <div class="callTop">
-        <span class="callBrand">🔐 ɨռȶɛʀчат · encrypted</span>
-        <span id="callTimer" class="callTimer hidden">00:00</span>
-      </div>
-      <div id="callCenter" class="callCenter">
-        <div id="callAvatar" class="callAvatar">💬</div>
-        <div id="callName" class="callName">@username</div>
-        <div id="callStatus" class="callStatus">Calling…</div>
-      </div>
-      <video id="localVideo" autoplay playsinline muted></video>
-      <div id="incomingActions" class="callActions hidden">
-        <button id="declineCall" class="callBtn decline" type="button" title="Decline">📞<span>Decline</span></button>
-        <button id="acceptCall" class="callBtn accept" type="button" title="Accept">📞<span>Accept</span></button>
-      </div>
-      <div id="callControls" class="callControls">
-        <button id="muteBtn" class="callBtn" type="button" title="Mute">🎙️<span>Mute</span></button>
-        <button id="cameraBtn" class="callBtn" type="button" title="Camera">🎥<span>Camera</span></button>
-        <button id="flipBtn" class="callBtn" type="button" title="Flip camera">🔄<span>Flip</span></button>
-        <button id="hangup" class="callBtn hangupBtn" type="button" title="Hang up">📞<span>End</span></button>
-      </div>
-    </div>
-
     <div id="messages" class="messages">
       <div class="welcome">
         <div class="welcomeIcon">🔐</div>
@@ -295,6 +270,31 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
     <button type="button" id="bottomAdminBtn" class="bottomNavBtn hidden" data-view="admin"><span>🛠️</span>Admin</button>
     <button type="button" class="bottomNavBtn" data-view="lock"><span>🔒</span>Lock</button>
   </nav>
+
+  <div id="callView" class="callView hidden" role="dialog" aria-modal="true" aria-label="Call">
+    <video id="remoteVideo" autoplay playsinline></video>
+    <div class="callShade"></div>
+    <div class="callTop">
+      <span class="callBrand">🔐 ɨռȶɛʀчат · encrypted</span>
+      <span id="callTimer" class="callTimer hidden">00:00</span>
+    </div>
+    <div id="callCenter" class="callCenter">
+      <div id="callAvatar" class="callAvatar">💬</div>
+      <div id="callName" class="callName">@username</div>
+      <div id="callStatus" class="callStatus">Calling…</div>
+    </div>
+    <video id="localVideo" autoplay playsinline muted></video>
+    <div id="incomingActions" class="callActions hidden">
+      <button id="declineCall" class="callBtn decline" type="button" title="Decline">📞<span>Decline</span></button>
+      <button id="acceptCall" class="callBtn accept" type="button" title="Accept">📞<span>Accept</span></button>
+    </div>
+    <div id="callControls" class="callControls">
+      <button id="muteBtn" class="callBtn" type="button" title="Mute">🎙️<span>Mute</span></button>
+      <button id="cameraBtn" class="callBtn" type="button" title="Camera">🎥<span>Camera</span></button>
+      <button id="flipBtn" class="callBtn" type="button" title="Flip camera">🔄<span>Flip</span></button>
+      <button id="hangup" class="callBtn hangupBtn" type="button" title="Hang up">📞<span>End</span></button>
+    </div>
+  </div>
 </section>
 
-<script src="app.js?v=28"></script></body></html>
+<script src="app.js?v=29"></script></body></html>

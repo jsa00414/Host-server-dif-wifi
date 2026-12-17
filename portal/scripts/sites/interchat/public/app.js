@@ -429,6 +429,7 @@ function stopRinging(){
 function showCallView(name,status,video){
   callPeer=name; callVideo=!!video;
   const view=$('callView');
+  document.body.classList.add('call-open');
   view.classList.remove('hidden','connected','video-on');
   view.classList.toggle('audio-only',!video);
   $('callAvatar').textContent=contacts[name]?.profile?.avatar||'💬';
@@ -533,6 +534,7 @@ function endCall(notify=true){
   $('remoteVideo').srcObject=null; $('localVideo').srcObject=null;
   $('callView').classList.add('hidden');
   $('callView').classList.remove('connected','video-on','audio-only');
+  document.body.classList.remove('call-open');
 }
 // ---- UI events
 // ---- Full login page: sign in / create account
