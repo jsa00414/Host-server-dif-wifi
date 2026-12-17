@@ -389,21 +389,41 @@ details summary{cursor:pointer;color:var(--muted);padding:7px 0;font-size:.9rem;
 .sideSearch{padding:2px 16px 12px}
 .sideSearch input{background:var(--surface2);border-color:transparent}
 .sideSearch .searchIcon{left:32px}
-.chatsTitle{font-size:1.05rem;padding:4px 18px 6px}
-.activeRow{display:flex;gap:16px;overflow-x:auto;padding:6px 18px 14px;scrollbar-width:none}
+.chatsHead{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:2px 18px 4px}
+.chatsTitle{font-size:1.05rem;padding:0}
+.chatsCount{color:var(--faint);font-size:.78rem;font-weight:700}
+.activeBlock{padding:2px 0 8px}
+.activeLabel{padding:0 18px 8px;color:var(--muted);font-size:.78rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase}
+.activeRow{display:flex;gap:14px;overflow-x:auto;padding:0 18px 6px;scrollbar-width:none}
 .activeRow::-webkit-scrollbar{display:none}
-.activePerson{display:flex;flex-direction:column;align-items:center;gap:5px;background:none;
-  color:var(--text);font-size:.76rem;font-weight:600;padding:0;min-width:58px}
-.activePerson .avatar{width:54px;height:54px;font-size:26px;border:2.5px solid #22c55e}
+.activePerson{display:flex;flex-direction:column;align-items:center;gap:6px;background:none;
+  color:var(--text);font-size:.74rem;font-weight:700;padding:0;min-width:64px;min-height:0}
+.activePerson:hover{filter:none}
+.activePerson .avatar{width:58px;height:58px;border-radius:50%;font-size:26px;position:relative;
+  display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(145deg,#eef0ff,#e6f7ff);
+  border:2.5px solid #22c55e;box-shadow:0 0 0 3px #fff,0 6px 16px rgba(34,197,94,.18)}
+.activePerson .avatar .dot{position:absolute;right:1px;bottom:1px;width:13px;height:13px;border-radius:50%;
+  background:#22c55e;border:2.5px solid #fff}
+.activeName{max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chatList{padding:0 8px 110px}
 .contact{width:100%;display:flex;align-items:center;gap:13px;background:none;color:var(--text);
   text-align:left;padding:11px 10px;border-radius:16px}
-.contact:hover{background:var(--hover)}
+.contact:hover{background:var(--hover);filter:none}
 .contact.active{background:var(--active)}
-.contact .avatar{width:52px;height:52px;font-size:25px;flex:0 0 auto}
+.contact .avatar{width:52px;height:52px;border-radius:50%;font-size:25px;flex:0 0 auto}
 .contact .name{font-weight:700;font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .contact .preview{color:var(--muted);font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
-.contact .time{color:var(--faint);font-size:.78rem;flex:0 0 auto;align-self:flex-start;padding-top:4px}
+.contact .preview.online{color:#15803d;font-weight:700}
+.contact.unread .name,.contact.unread .preview{color:var(--text);font-weight:800}
+.contact .metaCol{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex:0 0 auto;align-self:flex-start;padding-top:3px}
+.contact .time{color:var(--faint);font-size:.76rem;font-weight:600}
+.contact.unread .time{color:var(--brand2)}
+.unreadBadge{min-width:20px;height:20px;padding:0 6px;border-radius:99px;background:var(--brand2);color:#fff;
+  font-size:.72rem;font-weight:800;display:inline-flex;align-items:center;justify-content:center}
+.chatEmpty{margin:18px 10px;padding:22px 16px;border-radius:18px;background:var(--surface2);text-align:center}
+.chatEmpty strong{display:block;font-size:1rem;margin-bottom:4px}
+.chatEmpty p{color:var(--muted);font-size:.88rem;line-height:1.45}
 .fab{position:absolute;right:20px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:40;
   width:60px;height:60px;border-radius:20px;font-size:25px;padding:0;
   box-shadow:0 14px 30px rgba(84,92,255,.42)}

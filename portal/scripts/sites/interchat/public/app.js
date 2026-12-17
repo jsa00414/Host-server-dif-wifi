@@ -170,31 +170,64 @@ async function enablePush(){
 }
 // ---- Chat list + rendering
 const chatObj=()=>current?(current.kind==='group'?groups[current.id]:contacts[current.id]):null;
-function lastPreview(chat){
-  const m=(chat.messages||[]).at(-1); if(!m)return 'Tap to start chatting';
+function chatTitle(kind,id){
+  if(kind==='group')return groups[id]?.name||'Group';
+  const profile=contacts[id]?.profile||{};
+  const display=(profile.displayName||'').trim();
+  return display&&display!==id?display:'@'+id;
+}
+function lastPreview(chat,kind,id){
+  const m=(chat.messages||[]).at(-1);
+  if(!m){
+    if(kind==='contact'&&contacts[id]?.online)return 'Online';
+    if(kind==='contact'&&contacts[id]?.lastSeen)return 'Last seen '+formatChatTime(contacts[id].lastSeen);
+    return 'No messages yet';
+  }
   if(m.deleted)return 'Message deleted';
-  return (m.from===me?.username?'You: ':'')+(m.text||('📎 '+(m.fileName||'file')));
+  const body=m.text||('📎 '+(m.fileName||'file'));
+  if(kind==='group'&&m.from!==me?.username)return m.from+': '+body;
+  return (m.from===me?.username?'You: ':'')+body;
+}
+function formatChatTime(ts){
+  if(!ts)return '';
+  const d=new Date(ts), now=new Date();
+  if(d.toDateString()===now.toDateString())return d.toLocaleTimeString([], {hour:'numeric',minute:'2-digit'});
+  const yesterday=new Date(now); yesterday.setDate(now.getDate()-1);
+  if(d.toDateString()===yesterday.toDateString())return 'Yesterday';
+  if(now-d<6*86400000)return d.toLocaleDateString([], {weekday:'short'});
+  return d.toLocaleDateString([], {month:'short',day:'numeric'});
+}
+function chatIsVisible(chat){
+  if(!current||chatObj()!==chat)return false;
+  if(window.matchMedia('(max-width:820px)').matches&&!document.body.classList.contains('chat-open'))return false;
+  return document.visibilityState==='visible';
 }
 function renderContacts(){
   const box=$('contacts'); box.innerHTML='';
   const active=$('activeRow'); active.innerHTML='';
-  const onlineNames=Object.keys(contacts).filter(n=>contacts[n].online);
-  active.classList.toggle('hidden',!onlineNames.length);
+  const q=($('chatSearch')?.value||'').toLowerCase();
+  const onlineNames=Object.keys(contacts).filter(n=>contacts[n].online&&!blocked.has(n));
+  $('activeBlock').classList.toggle('hidden',!onlineNames.length||!!q);
   onlineNames.forEach(name=>{
     const b=document.createElement('button'); b.className='activePerson'; b.type='button';
     b.innerHTML=`<span class="avatar">${contacts[name].profile?.avatar||'💬'}<span class="dot"></span></span>`;
-    const label=document.createElement('span'); label.textContent='@'+name;
+    const label=document.createElement('span'); label.className='activeName';
+    label.textContent=chatTitle('contact',name).replace(/^@/,'');
     b.append(label); b.onclick=()=>select({kind:'contact',id:name});
     active.append(b);
   });
-  const q=($('chatSearch')?.value||'').toLowerCase();
-  const row=(avatar,name,preview,time,online,active,onclick,onhold)=>{
-    const b=document.createElement('button'); b.className='contact'+(active?' active':'');
+  const row=(avatar,name,preview,time,online,selected,unread,onclick,onhold)=>{
+    const b=document.createElement('button'); b.className='contact'+(selected?' active':'')+(unread?' unread':'');
     b.innerHTML=`<span class="avatar">${avatar}${online?'<span class="dot"></span>':''}</span>
       <span class="grow"><div class="name"></div><div class="preview"></div></span>
-      <span class="time">${time||''}</span>`;
+      <span class="metaCol"><span class="time"></span><span class="unreadBadge hidden"></span></span>`;
     b.querySelector('.name').textContent=name;
-    b.querySelector('.preview').textContent=preview;
+    const previewEl=b.querySelector('.preview');
+    previewEl.textContent=preview;
+    if(preview==='Online')previewEl.classList.add('online');
+    b.querySelector('.time').textContent=time||'';
+    const badge=b.querySelector('.unreadBadge');
+    if(unread){badge.classList.remove('hidden'); badge.textContent=unread>99?'99+':String(unread)}
     let held=false, timer=null;
     const clearHold=()=>{clearTimeout(timer); timer=null};
     const startHold=()=>{
@@ -213,27 +246,39 @@ function renderContacts(){
     b.onclick=e=>{if(held){e.preventDefault(); held=false; return} onclick()};
     box.append(b);
   };
-  Object.keys(contacts).filter(n=>!q||n.includes(q)||(contacts[n].profile?.displayName||'').toLowerCase().includes(q))
-  .forEach(name=>{
-    const c=contacts[name], last=(c.messages||[]).at(-1);
-    row(c.profile?.avatar||'💬',
-        '@'+name+(blocked.has(name)?' 🚫':''),
-        lastPreview(c),
-        last?new Date(last.ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'',
-        c.online, current?.kind==='contact'&&current.id===name,
-        ()=>select({kind:'contact',id:name}),
-        ()=>openChatActions('contact',name));
+  const contactNames=Object.keys(contacts).filter(n=>!q||n.includes(q)||(contacts[n].profile?.displayName||'').toLowerCase().includes(q))
+    .sort((a,b)=>((contacts[b].messages||[]).at(-1)?.ts||0)-((contacts[a].messages||[]).at(-1)?.ts||0)||a.localeCompare(b));
+  const groupEntries=Object.entries(groups).filter(([,g])=>!q||g.name.toLowerCase().includes(q))
+    .sort((a,b)=>((b[1].messages||[]).at(-1)?.ts||0)-((a[1].messages||[]).at(-1)?.ts||0)||a[1].name.localeCompare(b[1].name));
+  const items=[
+    ...contactNames.map(name=>({kind:'contact',id:name,ts:(contacts[name].messages||[]).at(-1)?.ts||0})),
+    ...groupEntries.map(([id,g])=>({kind:'group',id,ts:(g.messages||[]).at(-1)?.ts||0}))
+  ].sort((a,b)=>b.ts-a.ts||a.id.localeCompare(b.id));
+  items.forEach(item=>{
+    if(item.kind==='contact'){
+      const c=contacts[item.id], last=(c.messages||[]).at(-1);
+      row(c.profile?.avatar||'💬',
+          chatTitle('contact',item.id)+(blocked.has(item.id)?' 🚫':''),
+          lastPreview(c,'contact',item.id),
+          last?formatChatTime(last.ts):'',
+          c.online, current?.kind==='contact'&&current.id===item.id&&document.body.classList.contains('chat-open'),
+          c.unread||0,
+          ()=>select({kind:'contact',id:item.id}),
+          ()=>openChatActions('contact',item.id));
+    }else{
+      const g=groups[item.id], last=(g.messages||[]).at(-1);
+      row('👥',g.name,lastPreview(g,'group',item.id),
+          last?formatChatTime(last.ts):'',
+          false,current?.kind==='group'&&current.id===item.id&&document.body.classList.contains('chat-open'),
+          g.unread||0,
+          ()=>select({kind:'group',id:item.id}),
+          ()=>openChatActions('group',item.id));
+    }
   });
-  Object.entries(groups).filter(([,g])=>!q||g.name.toLowerCase().includes(q))
-  .forEach(([id,g])=>{
-    const last=(g.messages||[]).at(-1);
-    row('👥',g.name,lastPreview(g),
-        last?new Date(last.ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'',
-        false,current?.kind==='group'&&current.id===id,
-        ()=>select({kind:'group',id}),
-        ()=>openChatActions('group',id));
-  });
-  if(!box.children.length)box.innerHTML='<p class="small" style="padding:18px">No chats yet. Tap New to start one by username.</p>';
+  $('chatsCount').textContent=items.length?String(items.length):'';
+  if(!box.children.length)box.innerHTML=q
+    ?'<div class="chatEmpty"><strong>No matches</strong><p>Try a different name or username.</p></div>'
+    :'<div class="chatEmpty"><strong>No chats yet</strong><p>Tap the plus button to start a chat by username.</p></div>';
 }
 function renderChatHeader(){
   const avatar=$('chatAvatar');
@@ -285,6 +330,7 @@ async function select(c){
   const isGroup=c.kind==='group';
   renderChatHeader();
   if(!isGroup) refreshContactPresence(c.id);
+  const opened=chatObj(); if(opened){opened.unread=0; save()}
   ['text','send','record'].forEach(id=>$(id).disabled=false);
   ['connectP2P','audioCall','videoCall'].forEach(id=>$(id).disabled=isGroup);
   $('blockBtn').classList.toggle('hidden',isGroup);
@@ -416,7 +462,15 @@ function messageActions(m){
     actions.push({label:'Delete for everyone', danger:true, run:()=>deleteMessageForEveryone(m)});
   openActionSheet('Message', actions, m.deleted?null:m);
 }
-function addMessage(chat,msg){chat.messages??=[];chat.messages.push(msg);save();if(chatObj()===chat)renderMessages()}
+function addMessage(chat,msg){
+  chat.messages??=[];
+  chat.messages.push(msg);
+  if(msg.from!==me?.username&&!chatIsVisible(chat)) chat.unread=(chat.unread||0)+1;
+  else if(chatIsVisible(chat)) chat.unread=0;
+  save();
+  if(chatObj()===chat&&chatIsVisible(chat)) renderMessages();
+  else renderContacts();
+}
 async function broadcast(obj){
   if(!current)return;
   if(current.kind==='group'){
@@ -1036,7 +1090,7 @@ $('text').addEventListener('input',()=>{
 });
 $('search').addEventListener('input',renderMessages);
 $('chatSearch').addEventListener('input',renderContacts);
-$('backBtn').onclick=()=>{document.body.classList.remove('chat-open');setBottomNav('chats');syncFab()};
+$('backBtn').onclick=()=>{document.body.classList.remove('chat-open');setBottomNav('chats');syncFab();renderContacts()};
 $('actionClose').onclick=closeActionSheet;
 $('actionSheet').addEventListener('click',e=>{if(e.target.id==='actionSheet')closeActionSheet()});
 $('deleteChatBtn').onclick=()=>{
