@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=41">
+<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=42">
 <script>
 try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boot-pending')}catch(e){}
 </script></head>
@@ -174,26 +174,21 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
       <button id="fabNew" class="fab" type="button" title="New chat" aria-label="New chat"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></button>
     </div>
     <div id="invitesView" class="sideView hidden">
-      <header class="inviteHero">
-        <div class="inviteHeroTop">
-          <span class="appBarLogo"><svg class="icon" aria-hidden="true"><use href="#i-invite"></use></svg></span>
-          <div>
-            <p class="inviteEyebrow">Invite only</p>
-            <h1>Invites</h1>
-          </div>
-        </div>
-        <p>Create a one-time code and send it to the person joining. Each code expires in 7 days.</p>
+      <header class="inviteTicketHead">
+        <p class="inviteEyebrow">Interchat pass</p>
+        <h1>Invite someone</h1>
+        <p>One code. One person. Valid for 7 days.</p>
+        <button id="makeInvite" type="button">Create a pass</button>
       </header>
-      <section class="inviteComposer">
-        <button id="makeInvite" type="button">Create invite code</button>
-        <div id="newInvite" class="inviteShare hidden">
-          <p class="inviteShareLabel">New code</p>
+      <section id="newInvite" class="inviteTicket hidden">
+        <div class="inviteTicketStub">PASS</div>
+        <div class="inviteTicketBody">
+          <p class="inviteShareLabel">Show this once</p>
           <div id="inviteCodeOut" class="inviteCodeText"></div>
           <div class="inviteShareActions">
-            <button id="copyInvite" type="button">Copy code</button>
+            <button id="copyInvite" type="button">Copy</button>
             <button id="shareInvite" class="ghost" type="button">Share</button>
           </div>
-          <p class="small">Copy it now. The code is shown once and works for one account.</p>
         </div>
       </section>
       <div id="myInvites" class="inviteHistory"></div>
@@ -360,4 +355,4 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
   </div>
 </section>
 
-<script src="app.js?v=41"></script></body></html>
+<script src="app.js?v=42"></script></body></html>
