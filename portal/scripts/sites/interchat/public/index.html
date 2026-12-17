@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=52">
+<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=53">
 <script>
 try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boot-pending')}catch(e){}
 </script></head>
@@ -309,17 +309,33 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
   </div>
 
   <div id="composeSheet" class="sheetBackdrop hidden">
-    <div class="sheet" role="dialog" aria-label="New chat">
-      <div class="sheetHead"><h2>New message</h2><button id="composeClose" class="iconBtn" type="button"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
-      <label>Chat by username
-        <span class="row"><span class="atSign">@</span>
-        <input id="contactName" placeholder="username" autocomplete="off">
-        <button id="addContact" type="button">Chat</button></span></label>
-      <hr>
-      <h3>New group</h3>
-      <input id="groupName" placeholder="Group name">
-      <div class="row"><input id="groupMembers" placeholder="Members: bob, carol"><button id="createGroup" type="button">Create</button></div>
-      <p class="small">Usernames separated by commas. The group key is encrypted for each member.</p>
+    <div class="sheet composeSheet" role="dialog" aria-label="New chat">
+      <div class="sheetHead">
+        <div>
+          <h2>New message</h2>
+          <p class="composeLead">Start a private chat or a group.</p>
+        </div>
+        <button id="composeClose" class="iconBtn" type="button" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+      </div>
+      <section class="composeCard">
+        <h3>Chat by username</h3>
+        <form id="composeChatForm" class="composeUserRow">
+          <span class="composeField">
+            <span class="atSign">@</span>
+            <input id="contactName" placeholder="username" autocomplete="off" autocapitalize="off" spellcheck="false">
+          </span>
+          <button id="addContact" type="submit">Chat</button>
+        </form>
+        <div id="composeContacts" class="composeContacts"></div>
+      </section>
+      <section class="composeCard">
+        <h3>New group</h3>
+        <input id="groupName" placeholder="Group name" autocomplete="off">
+        <input id="groupMembers" placeholder="Members: bob, carol" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button id="createGroup" type="button">Create group</button>
+        <p class="small">Separate usernames with commas. The group key is encrypted for each member.</p>
+      </section>
+      <p id="composeHint" class="composeHint hidden" role="alert"></p>
     </div>
   </div>
   <section id="dashboard" class="dashboard hidden" aria-label="Admin dashboard">
@@ -408,4 +424,4 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
   </div>
 </section>
 
-<script src="app.js?v=52"></script></body></html>
+<script src="app.js?v=53"></script></body></html>

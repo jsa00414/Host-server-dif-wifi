@@ -1130,16 +1130,51 @@ $('importVault').onchange=async e=>{
   authNotice('Backup imported. Now sign in with its passphrase.');showTab(false);
 };
 $('lock').onclick=async()=>{await clearSession();location.reload()};
-$('addContact').onclick=async()=>{
-  try{const n=$('contactName').value.trim().toLowerCase();
-      if(n===me.username)throw new Error('That is you');
-      await ensureContact(n); closeCompose(); await select({kind:'contact',id:n});
-  }catch(e){alert(e.message)}
+function showComposeHint(message){
+  const hint=$('composeHint');
+  hint.textContent=message||'';
+  hint.classList.toggle('hidden',!message);
+}
+function renderComposeContacts(){
+  const box=$('composeContacts'); if(!box)return;
+  const q=($('contactName').value||'').trim().toLowerCase().replace(/^@/,'');
+  const names=Object.keys(contacts).filter(n=>!q||n.includes(q)||(contacts[n].profile?.displayName||'').toLowerCase().includes(q))
+    .sort((a,b)=>chatTitle('contact',a).localeCompare(chatTitle('contact',b),undefined,{sensitivity:'base'}));
+  box.innerHTML='';
+  names.slice(0,6).forEach(name=>{
+    const c=contacts[name];
+    const b=document.createElement('button');
+    b.type='button';
+    b.className='composePick';
+    b.innerHTML=`<span class="avatar">${c.profile?.avatar||'💬'}</span><span><strong></strong><span></span></span>`;
+    b.querySelector('strong').textContent=chatTitle('contact',name);
+    b.querySelector('span span').textContent='@'+name+(c.online?' · Online':'');
+    b.onclick=async()=>{closeCompose(); await select({kind:'contact',id:name})};
+    box.append(b);
+  });
+}
+$('composeChatForm').onsubmit=async e=>{
+  e.preventDefault();
+  showComposeHint('');
+  try{
+    const n=$('contactName').value.trim().toLowerCase().replace(/^@/,'');
+    if(!n)throw new Error('Enter a username');
+    if(n===me.username)throw new Error('That is you');
+    await ensureContact(n); closeCompose(); await select({kind:'contact',id:n});
+  }catch(err){showComposeHint(err.message)}
 };
+$('contactName').addEventListener('input',()=>{
+  const el=$('contactName');
+  const next=el.value.toLowerCase().replace(/^@+/,'');
+  if(el.value!==next) el.value=next;
+  showComposeHint('');
+  renderComposeContacts();
+});
 $('createGroup').onclick=async()=>{
+  showComposeHint('');
   try{
     const name=$('groupName').value.trim(); if(!name)throw new Error('Group name required');
-    const members=[...new Set($('groupMembers').value.split(',').map(s=>s.trim().toLowerCase()).filter(Boolean))];
+    const members=[...new Set($('groupMembers').value.split(',').map(s=>s.trim().toLowerCase().replace(/^@/,'')).filter(Boolean))];
     if(!members.length)throw new Error('Add at least one member username');
     for(const m of members)await ensureContact(m);
     const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
@@ -1150,7 +1185,7 @@ $('createGroup').onclick=async()=>{
     for(const m of members)
       await sendEnvelope(m,'message',{kind:'group-invite',groupId:id,name,members:groups[id].members,groupKey:keyB64});
     await select({kind:'group',id});
-  }catch(e){alert(e.message)}
+  }catch(e){showComposeHint(e.message)}
 };
 $('send').onclick=async()=>{
   const text=$('text').value.trim(); if(!text||!current)return; $('text').value='';
@@ -1495,7 +1530,13 @@ $('settingsExport').onclick=()=>$('exportVault').click();
 $('settingsLock').onclick=()=>$('lock').click();
 $('settingsAdmin').onclick=()=>$('adminBtn').click();
 // Compose sheet (new chat / new group)
-function openCompose(){$('composeSheet').classList.remove('hidden');setTimeout(()=>$('contactName').focus(),60)}
+function openCompose(){
+  showComposeHint('');
+  $('contactName').value='';
+  renderComposeContacts();
+  $('composeSheet').classList.remove('hidden');
+  setTimeout(()=>$('contactName').focus(),60);
+}
 function closeCompose(){$('composeSheet').classList.add('hidden')}
 $('fabNew').onclick=openCompose;
 $('composeClose').onclick=closeCompose;

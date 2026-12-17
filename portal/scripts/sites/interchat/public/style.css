@@ -457,6 +457,27 @@ body.dash-open .chatPane{display:none}
 @media(min-width:821px){.sheetBackdrop{align-items:center}.sheet{border-radius:26px}}
 .sheetHead{display:flex;align-items:center;justify-content:space-between}
 .sheet h2{font-size:1.35rem}
+.composeSheet{gap:12px}
+.composeLead{margin-top:3px;color:var(--muted);font-size:.86rem;font-weight:500}
+.composeCard{background:var(--surface2);border:1px solid var(--line);border-radius:18px;padding:14px;display:grid;gap:10px}
+.composeCard h3{font-size:.95rem}
+.composeCard input{background:#fff;border-color:transparent}
+.composeCard>button{width:100%;border-radius:14px}
+.composeUserRow{display:flex;align-items:center;gap:8px}
+.composeField{flex:1;display:flex;align-items:center;gap:6px;background:#fff;border:1.5px solid var(--line);border-radius:99px;padding:0 12px;min-width:0}
+.composeField:focus-within{border-color:var(--brand2)}
+.composeField .atSign{color:var(--text);padding:0}
+.composeField input{border:0;background:transparent;padding:12px 0;border-radius:0}
+.composeUserRow button{border-radius:99px;padding:10px 16px;flex:none}
+.composeContacts{display:grid;gap:4px}
+.composeContacts:empty{display:none}
+.composePick{display:flex;align-items:center;gap:10px;width:100%;background:#fff;color:var(--text);border-radius:14px;padding:8px 10px;text-align:left}
+.composePick:hover{filter:none;background:var(--hover)}
+.composePick .avatar{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#eef0ff,#e6f7ff);font-size:18px;flex:none}
+.composePick strong{display:block;font-size:.92rem}
+.composePick span{display:block;color:var(--muted);font-size:.78rem;font-weight:500}
+.composeHint{color:var(--danger);font-size:.86rem;font-weight:600}
+.composeHint.hidden{display:none}
 .actionButtons{display:grid;gap:8px}
 .actionButtons button{width:100%;text-align:left;border-radius:14px;padding:14px 16px}
 .dangerText{color:var(--danger);background:#fff5f5;border-color:#f3c1bd}
