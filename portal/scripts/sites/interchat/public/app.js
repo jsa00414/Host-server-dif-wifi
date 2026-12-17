@@ -1257,8 +1257,10 @@ $('broadcastBtn').onclick=async()=>{
 function syncFab(){
   const onChats=!$('chatsView').classList.contains('hidden');
   const dashOpen=!$('dashboard').classList.contains('hidden');
-  const chatOpen=document.body.classList.contains('chat-open');
-  $('fabNew').classList.toggle('hidden',!onChats||dashOpen||chatOpen);
+  const mobileConversation=window.matchMedia('(max-width:820px)').matches
+    && document.body.classList.contains('chat-open');
+  // The new-message button belongs on the chat list only.
+  $('fabNew').classList.toggle('hidden',!onChats||dashOpen||mobileConversation);
 }
 function showSidebarView(view){
   $('chatsView').classList.toggle('hidden',view!=='chats');
@@ -1309,6 +1311,8 @@ async function start(){
   $('bottomAdminBtn').classList.toggle('hidden',me.role!=='admin');
   $('adminBadge').classList.toggle('hidden',me.role!=='admin');
   renderContacts(); poll(); heartbeat(); loadIceConfig(); enablePush(); unlockCallAudio();
+  showSidebarView('chats');
+  syncFab();
   setInterval(poll,700); setInterval(heartbeat,10000);
   if(pendingCallAction||new URLSearchParams(location.search).get('incoming')) poll().then(applyCallAction);
 }
@@ -1318,6 +1322,7 @@ document.addEventListener('visibilitychange',()=>{
   poll().then(()=>{ if(pendingOffer) resumeIncomingCall(); applyCallAction(); });
 });
 window.addEventListener('focus',()=>{ if(me) poll().then(()=>{ if(pendingOffer) resumeIncomingCall(); }); });
+window.addEventListener('resize',()=>{ if(me) syncFab(); });
 if(navigator.serviceWorker){
   navigator.serviceWorker.addEventListener('message',e=>{
     if(e.data?.type==='incoming-call') poll();
