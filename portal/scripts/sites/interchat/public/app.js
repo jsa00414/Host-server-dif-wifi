@@ -153,8 +153,16 @@ async function sendEnvelope(to,type,obj,groupId=null){
   const notify = type==='message' || (obj?.kind==='call-signal' && !!(obj.signal?.sdp || obj.signal?.hangup));
   await api('/api/messages',{method:'POST',body:JSON.stringify({to,type,groupId,notify,...env})}); return 'relay';
 }
+const defaultPrefs={notifications:true,readReceipts:true,disappear:'0'};
+function loadPrefs(){
+  try{return {...defaultPrefs,...JSON.parse(localStorage.getItem('interchatPrefs')||'{}')}}
+  catch{return {...defaultPrefs}}
+}
+let prefs=loadPrefs();
+function savePrefs(){localStorage.setItem('interchatPrefs',JSON.stringify(prefs))}
 async function enablePush(){
   try{
+    if(!prefs.notifications) return;
     if(!('serviceWorker' in navigator) || !('PushManager' in window) || !me) return;
     const perm = await Notification.requestPermission();
     if(perm!=='granted') return;
@@ -379,6 +387,7 @@ async function select(c){
   renderChatHeader();
   if(!isGroup) refreshContactPresence(c.id);
   const opened=chatObj(); if(opened){opened.unread=0; save()}
+  if($('disappear')) $('disappear').value=prefs.disappear||'0';
   ['text','send','record'].forEach(id=>$(id).disabled=false);
   ['connectP2P','audioCall','videoCall'].forEach(id=>$(id).disabled=isGroup);
   $('blockBtn').classList.toggle('hidden',isGroup);
@@ -579,7 +588,7 @@ async function handleObject(from,obj,groupId){
   if(!chat)return;
   if(obj.kind==='text'||obj.kind==='file'){
     addMessage(chat,{...obj,from});
-    if(!groupId)sendEnvelope(from,'signal',{kind:'receipt',targetId:obj.id}).catch(()=>{});
+    if(!groupId&&prefs.readReceipts)sendEnvelope(from,'signal',{kind:'receipt',targetId:obj.id}).catch(()=>{});
   }else if(obj.kind==='reaction'){
     const m=findMessage(chat,obj.targetId);
     if(m){
@@ -1499,26 +1508,86 @@ function showSidebarView(view){
   if(view!=='chats') closeCompose();
   if(view==='contacts'){renderContactBook(); syncInviteContacts()}
   if(view==='invites')loadInvites();
-  if(view==='settings') fillSettings();
+  if(view==='settings'){showSettingsHome(); fillSettings()}
   syncFab();
 }
 function applyProfile(profile){
   me.profile={displayName:profile?.displayName||me.username,avatar:profile?.avatar||'💬'};
   $('myAvatar').textContent=me.profile.avatar;
   $('settingsAvatar').textContent=me.profile.avatar;
-  $('settingsName').textContent=me.profile.displayName&&me.profile.displayName!==me.username?me.profile.displayName:'@'+me.username;
+  if($('settingsAvatarEdit')) $('settingsAvatarEdit').textContent=me.profile.avatar;
+  const label=me.profile.displayName&&me.profile.displayName!==me.username?me.profile.displayName:'@'+me.username;
+  $('settingsName').textContent=label;
+  if($('settingsNameEdit')) $('settingsNameEdit').textContent=label;
   save();
 }
+function showSettingsHome(){
+  $('settingsHome').classList.remove('hidden');
+  $('settingsPage').classList.add('hidden');
+}
+function openSettingsPage(page){
+  const titles={profile:'Profile',account:'Account',privacy:'Privacy',chats:'Chats',notifications:'Notifications',storage:'Storage',help:'Help'};
+  $('settingsHome').classList.add('hidden');
+  $('settingsPage').classList.remove('hidden');
+  $('settingsPageTitle').textContent=titles[page]||'Settings';
+  document.querySelectorAll('.settingsPanel').forEach(panel=>panel.classList.toggle('hidden',panel.dataset.page!==page));
+  fillSettings();
+}
 function fillSettings(){
+  const label=me.profile?.displayName&&me.profile.displayName!==me.username?me.profile.displayName:'@'+me.username;
   $('settingsAvatar').textContent=me.profile?.avatar||'💬';
-  $('settingsName').textContent=me.profile?.displayName&&me.profile.displayName!==me.username?me.profile.displayName:'@'+me.username;
+  $('settingsName').textContent=label;
   $('settingsRole').textContent=me.role==='admin'?'Admin':'Member';
+  $('settingsAvatarEdit').textContent=me.profile?.avatar||'💬';
+  $('settingsNameEdit').textContent=label;
   $('settingsUsername').value='@'+me.username;
   $('settingsDisplayName').value=me.profile?.displayName||'';
   $('settingsAvatarPick').value=me.profile?.avatar||'💬';
   $('settingsAdmin').classList.toggle('hidden',me.role!=='admin');
+  $('prefReceipts').checked=!!prefs.readReceipts;
+  $('prefNotify').checked=!!prefs.notifications;
+  $('prefDisappear').value=prefs.disappear||'0';
+  $('notifyHint').textContent=!('Notification' in window)?'This browser does not support notifications.':Notification.permission==='denied'?'Notifications are blocked in the browser settings.':prefs.notifications?'Notifications are on for this device.':'Notifications are off.';
+  const blockedBox=$('blockedList'); blockedBox.innerHTML='';
+  if(!blocked.size) blockedBox.innerHTML='<p class="small">No blocked contacts.</p>';
+  [...blocked].sort().forEach(name=>{
+    const row=document.createElement('div'); row.className='blockedRow';
+    const labelEl=document.createElement('span'); labelEl.textContent='@'+name;
+    const btn=document.createElement('button'); btn.type='button'; btn.className='ghost'; btn.textContent='Unblock';
+    btn.onclick=()=>{blocked.delete(name); save(); renderContacts(); fillSettings()};
+    row.append(labelEl, btn); blockedBox.append(row);
+  });
+  const chats=[...Object.values(contacts),...Object.values(groups)];
+  const messages=chats.reduce((sum,chat)=>sum+(chat.messages||[]).length,0);
+  const vault=localStorage.getItem('vault')||'';
+  $('storageStats').innerHTML=`<div><span>Chats</span><strong>${chats.length}</strong></div><div><span>Messages on this device</span><strong>${messages}</strong></div><div><span>Encrypted backup size</span><strong>${Math.max(1,Math.round(vault.length/1024))} KB</strong></div>`;
 }
-$('settingsAvatarPick').onchange=()=>{$('settingsAvatar').textContent=$('settingsAvatarPick').value};
+$('settingsProfileOpen').onclick=()=>openSettingsPage('profile');
+$('settingsBack').onclick=showSettingsHome;
+document.querySelectorAll('.settingsRow[data-settings]').forEach(btn=>{
+  btn.onclick=()=>{
+    if(btn.dataset.settings==='invite'){showSidebarView('invites');setBottomNav('invites');return}
+    openSettingsPage(btn.dataset.settings);
+  };
+});
+$('prefReceipts').onchange=()=>{prefs.readReceipts=$('prefReceipts').checked; savePrefs()};
+$('prefDisappear').onchange=()=>{prefs.disappear=$('prefDisappear').value; savePrefs()};
+$('prefNotify').onchange=async()=>{
+  prefs.notifications=$('prefNotify').checked; savePrefs();
+  if(prefs.notifications) await enablePush();
+  else{
+    try{
+      const reg=await navigator.serviceWorker?.ready;
+      const sub=await reg?.pushManager?.getSubscription();
+      if(sub){
+        await api('/api/push/unsubscribe',{method:'POST',body:JSON.stringify({endpoint:sub.endpoint})});
+        await sub.unsubscribe();
+      }
+    }catch{}
+  }
+  fillSettings();
+};
+$('settingsAvatarPick').onchange=()=>{$('settingsAvatarEdit').textContent=$('settingsAvatarPick').value};
 $('saveProfileBtn').onclick=async()=>{
   const hint=$('profileHint');
   try{

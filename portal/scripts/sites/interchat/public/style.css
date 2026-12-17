@@ -354,6 +354,25 @@ body.dash-open .chatPane{display:none}
 .settingsProfile strong{display:block}
 .settingsCard label{margin-top:4px}
 #settingsUsername{color:var(--muted);background:#eef1f6}
+#settingsHome,#settingsPage{display:grid;gap:12px}
+.settingsProfileBtn{width:100%;display:flex;align-items:center;gap:12px;text-align:left;background:var(--surface2);color:var(--text);border:1px solid var(--line);border-radius:18px;padding:12px}
+.settingsProfileBtn:hover,.settingsRow:hover{filter:none;background:var(--hover)}
+.settingsProfileBtn strong,.settingsProfileBtn .small{display:block}
+.settingsProfileBtn .small{color:var(--muted);font-weight:500}
+.settingsChevron{margin-left:auto;color:var(--faint);font-size:1.4rem;line-height:1}
+.settingsGroup{background:#fff;border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.settingsRow{width:100%;display:grid;grid-template-columns:1fr auto;gap:2px 10px;align-items:center;text-align:left;background:#fff;color:var(--text);border-radius:0;padding:14px;border-bottom:1px solid var(--line)}
+.settingsRow:last-child{border-bottom:0}
+.settingsRow .small{grid-column:1;color:var(--muted);font-weight:500}
+.settingsRow .settingsChevron{grid-column:2;grid-row:1/span 2}
+.settingsLockBtn{width:100%;background:#fff5f5;color:var(--danger);border:1px solid #f3c1bd;border-radius:14px}
+.settingsPageBar{display:flex;align-items:center;gap:6px;padding:calc(8px + env(safe-area-inset-top)) 8px 0}
+.settingsSwitch{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0}
+.settingsSwitch span{display:grid;gap:2px}
+.settingsSwitch input{width:22px;height:22px;accent-color:var(--brand2)}
+.blockedList,.storageStats{display:grid;gap:8px}
+.blockedRow,.storageStats div{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#fff;border-radius:12px;padding:10px 12px}
+.blockedRow button{width:auto;padding:7px 12px;border-radius:99px}
 .inviteIntro h1{font-size:1.7rem;letter-spacing:-.03em}
 .inviteIntro p{color:var(--muted);margin-top:6px;line-height:1.45}
 .inviteStage{background:var(--surface2);border:1px solid var(--line);border-radius:20px;padding:14px}

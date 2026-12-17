@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=56">
+<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=57">
 <script>
 try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boot-pending')}catch(e){}
 </script></head>
@@ -227,41 +227,87 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
       <div id="myInvites" class="inviteHistory"></div>
     </div>
     <div id="settingsView" class="sideView hidden">
-      <header class="appBar">
-        <div class="appBarBrand"><span>Settings</span></div>
-      </header>
-      <section class="settingsCard">
-        <div class="settingsProfile">
+      <div id="settingsHome">
+        <header class="appBar">
+          <div class="appBarBrand"><span>Settings</span></div>
+        </header>
+        <button id="settingsProfileOpen" class="settingsProfileBtn" type="button">
           <span id="settingsAvatar" class="myAvatar">💬</span>
-          <div>
+          <span>
             <strong id="settingsName">@username</strong>
-            <p id="settingsRole" class="small">Member</p>
-          </div>
+            <span id="settingsRole" class="small">Member</span>
+          </span>
+          <span class="settingsChevron">›</span>
+        </button>
+        <div class="settingsGroup">
+          <button class="settingsRow" type="button" data-settings="account"><span>Account</span><span class="small">Passphrase and backup</span><span class="settingsChevron">›</span></button>
+          <button class="settingsRow" type="button" data-settings="privacy"><span>Privacy</span><span class="small">Blocked contacts and receipts</span><span class="settingsChevron">›</span></button>
+          <button class="settingsRow" type="button" data-settings="chats"><span>Chats</span><span class="small">Disappearing messages</span><span class="settingsChevron">›</span></button>
+          <button class="settingsRow" type="button" data-settings="notifications"><span>Notifications</span><span class="small">Messages and calls</span><span class="settingsChevron">›</span></button>
+          <button class="settingsRow" type="button" data-settings="storage"><span>Storage</span><span class="small">Chats saved on this device</span><span class="settingsChevron">›</span></button>
         </div>
-        <h2>Profile</h2>
-        <p class="small">Your username stays the same. You can change your display name and avatar.</p>
-        <label>Username<input id="settingsUsername" readonly></label>
-        <label>Display name<input id="settingsDisplayName" maxlength="40" autocomplete="nickname"></label>
-        <label>Avatar
-          <select id="settingsAvatarPick"><option>🦊</option><option>🐼</option><option>🦉</option><option>🐙</option><option>🚀</option><option>🌿</option><option>⚡</option><option>💬</option><option>🛠️</option></select>
-        </label>
-        <button id="saveProfileBtn" type="button">Save profile</button>
-        <p id="profileHint" class="small"></p>
-      </section>
-      <section class="settingsCard">
-        <h2>Passphrase</h2>
-        <p class="small">This unlocks your encrypted account on this device.</p>
-        <label>Current passphrase<input id="curPass" type="password" autocomplete="current-password"></label>
-        <label>New passphrase<input id="newPass" type="password" autocomplete="new-password"></label>
-        <label>Confirm new passphrase<input id="newPass2" type="password" autocomplete="new-password"></label>
-        <button id="changePassBtn" type="button">Change passphrase</button>
-        <p id="changePassHint" class="small"></p>
-      </section>
-      <section class="settingsCard">
-        <button id="settingsExport" class="ghost" type="button">Export encrypted backup</button>
-        <button id="settingsLock" class="ghost" type="button">Lock app</button>
-        <button id="settingsAdmin" class="hidden" type="button">Open admin dashboard</button>
-      </section>
+        <div class="settingsGroup">
+          <button class="settingsRow" type="button" data-settings="invite"><span>Invite a friend</span><span class="settingsChevron">›</span></button>
+          <button class="settingsRow" type="button" data-settings="help"><span>Help</span><span class="small">How encryption works</span><span class="settingsChevron">›</span></button>
+          <button id="settingsAdmin" class="settingsRow hidden" type="button"><span>Admin dashboard</span><span class="settingsChevron">›</span></button>
+        </div>
+        <button id="settingsLock" class="settingsLockBtn" type="button">Lock app</button>
+      </div>
+      <div id="settingsPage" class="hidden">
+        <header class="settingsPageBar">
+          <button id="settingsBack" class="iconBtn" type="button" aria-label="Back"><svg class="icon" aria-hidden="true"><use href="#i-back"></use></svg></button>
+          <strong id="settingsPageTitle">Settings</strong>
+        </header>
+        <section class="settingsCard settingsPanel hidden" data-page="profile">
+          <div class="settingsProfile">
+            <span id="settingsAvatarEdit" class="myAvatar">💬</span>
+            <div>
+              <strong id="settingsNameEdit">@username</strong>
+              <p class="small">Username cannot be changed</p>
+            </div>
+          </div>
+          <label>Username<input id="settingsUsername" readonly></label>
+          <label>Display name<input id="settingsDisplayName" maxlength="40" autocomplete="nickname"></label>
+          <label>Avatar
+            <select id="settingsAvatarPick"><option>🦊</option><option>🐼</option><option>🦉</option><option>🐙</option><option>🚀</option><option>🌿</option><option>⚡</option><option>💬</option><option>🛠️</option></select>
+          </label>
+          <button id="saveProfileBtn" type="button">Save profile</button>
+          <p id="profileHint" class="small"></p>
+        </section>
+        <section class="settingsCard settingsPanel hidden" data-page="account">
+          <h2>Passphrase</h2>
+          <p class="small">This unlocks your encrypted account on this device.</p>
+          <label>Current passphrase<input id="curPass" type="password" autocomplete="current-password"></label>
+          <label>New passphrase<input id="newPass" type="password" autocomplete="new-password"></label>
+          <label>Confirm new passphrase<input id="newPass2" type="password" autocomplete="new-password"></label>
+          <button id="changePassBtn" type="button">Change passphrase</button>
+          <p id="changePassHint" class="small"></p>
+          <button id="settingsExport" class="ghost" type="button">Export encrypted backup</button>
+        </section>
+        <section class="settingsCard settingsPanel hidden" data-page="privacy">
+          <label class="settingsSwitch"><span><strong>Read receipts</strong><span class="small">Let people see when you have read their messages.</span></span><input id="prefReceipts" type="checkbox"></label>
+          <h2>Blocked contacts</h2>
+          <div id="blockedList" class="blockedList"></div>
+        </section>
+        <section class="settingsCard settingsPanel hidden" data-page="chats">
+          <label>Default disappearing messages
+            <select id="prefDisappear"><option value="0">Off</option><option value="10">10 seconds</option><option value="60">1 minute</option><option value="3600">1 hour</option></select>
+          </label>
+          <p class="small">New chats start with this timer. You can still change it inside a chat.</p>
+        </section>
+        <section class="settingsCard settingsPanel hidden" data-page="notifications">
+          <label class="settingsSwitch"><span><strong>Message notifications</strong><span class="small">Show alerts for new messages and calls.</span></span><input id="prefNotify" type="checkbox"></label>
+          <p id="notifyHint" class="small"></p>
+        </section>
+        <section class="settingsCard settingsPanel hidden" data-page="storage">
+          <div id="storageStats" class="storageStats"></div>
+        </section>
+        <section class="settingsCard settingsPanel hidden" data-page="help">
+          <h2>Private by design</h2>
+          <p class="small">Messages, files, and calls are encrypted on your device. The server only relays ciphertext and cannot read your chats.</p>
+          <p class="small">Your passphrase unlocks this device. There is no reset, so keep an encrypted backup.</p>
+        </section>
+      </div>
     </div>
 </aside>
 
@@ -432,4 +478,4 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
   </div>
 </section>
 
-<script src="app.js?v=56"></script></body></html>
+<script src="app.js?v=57"></script></body></html>
