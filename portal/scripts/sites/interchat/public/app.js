@@ -4,6 +4,12 @@ function setIcon(el,name){
   if(!el)return;
   el.innerHTML=`<svg class="icon" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
 }
+function setCallStatus(text,video=callVideo){
+  const label=$('callStatusText')||$('callStatus');
+  label.textContent=text;
+  const icon=$('callKindIcon');
+  if(icon) icon.querySelector('use')?.setAttribute('href', video?'#i-call-video':'#i-call-accept');
+}
 const enc=new TextEncoder(), dec=new TextDecoder();
 const b64=buf=>{const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)};
 const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -651,21 +657,21 @@ function showCallView(name,status,video){
   view.classList.toggle('audio-only',!video);
   $('callAvatar').textContent=contacts[name]?.profile?.avatar||'💬';
   $('callName').textContent=callerLabel(name);
-  $('callStatus').textContent=status;
+  setCallStatus(status, video);
   $('callTimer').classList.add('hidden');
   $('incomingActions').classList.add('hidden');
   $('callControls').classList.remove('hidden');
   $('muteBtn').classList.remove('off'); $('cameraBtn').classList.remove('off');
   $('cameraAction').style.display=video?'':'none';
   $('flipAction').style.display=video?'':'none';
-  setIcon($('muteIcon'),'mic');
-  setIcon($('cameraIcon'),'video');
+  setIcon($('muteIcon'),'call-mic');
+  setIcon($('cameraIcon'),'call-video');
   $('muteLabel').textContent='Mute';
 }
 function callConnected(){
   $('callView').classList.add('connected');
   if(callVideo)$('callView').classList.add('video-on');
-  $('callStatus').textContent='Connected · encrypted';
+  setCallStatus('Connected · encrypted');
   if(callStartedAt)return;
   callStartedAt=Date.now();
   $('callTimer').classList.remove('hidden');
@@ -685,7 +691,7 @@ function wireCallPc(name){
   callPc.onconnectionstatechange=()=>{
     if(callPc?.connectionState==='connected')callConnected();
     if(['failed','disconnected'].includes(callPc?.connectionState))
-      $('callStatus').textContent='Connection lost…';
+      setCallStatus('Connection lost…');
   };
   callPc.onicecandidate=e=>{if(e.candidate)sendEnvelope(name,'signal',{kind:'call-signal',signal:{candidate:e.candidate}})};
 }
@@ -703,7 +709,7 @@ async function startCall(video){
   const offer=await callPc.createOffer({offerToReceiveAudio:true,offerToReceiveVideo:!!video});
   await callPc.setLocalDescription(offer);
   await sendEnvelope(name,'signal',{kind:'call-signal',signal:{sdp:callPc.localDescription,video}});
-  $('callStatus').textContent='Calling @'+name+'…';
+  setCallStatus('Calling @'+name+'…', video);
   $('p2pStatus').textContent='Calling '+name+'…';
 }
 async function handleCallSignal(from,signal){
@@ -736,7 +742,7 @@ async function handleCallSignal(from,signal){
   }else if(signal.sdp&&callPc){
     await callPc.setRemoteDescription(signal.sdp);
     await flushCallIce();
-    $('callStatus').textContent='Connecting…';
+    setCallStatus('Connecting…');
   }else if(signal.candidate){
     await addCallCandidate(signal.candidate);
   }
@@ -746,7 +752,7 @@ async function acceptCall(){
   const {from,signal}=pendingOffer; pendingOffer=null; stopRinging(); clearIncomingTimeout(); closeCallNotification();
   $('incomingActions').classList.add('hidden');
   $('callControls').classList.remove('hidden');
-  $('callStatus').textContent='Connecting…';
+  setCallStatus('Connecting…');
   try{
     localStream=await navigator.mediaDevices.getUserMedia(
       {audio:true,video:signal.video?{facingMode}:false});
@@ -1058,14 +1064,14 @@ $('muteBtn').onclick=()=>{
   const track=localStream?.getAudioTracks()[0]; if(!track)return;
   track.enabled=!track.enabled;
   $('muteBtn').classList.toggle('off',!track.enabled);
-  setIcon($('muteIcon'), track.enabled?'mic':'mic-off');
+  setIcon($('muteIcon'), track.enabled?'call-mic':'call-mic-off');
   $('muteLabel').textContent=track.enabled?'Mute':'Unmute';
 };
 $('cameraBtn').onclick=()=>{
   const track=localStream?.getVideoTracks()[0]; if(!track)return;
   track.enabled=!track.enabled;
   $('cameraBtn').classList.toggle('off',!track.enabled);
-  setIcon($('cameraIcon'), track.enabled?'video':'video-off');
+  setIcon($('cameraIcon'), track.enabled?'call-video':'call-video-off');
   $('localVideo').style.display=track.enabled?'':'none';
 };
 $('flipBtn').onclick=async()=>{

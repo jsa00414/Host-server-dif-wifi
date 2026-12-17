@@ -26,7 +26,8 @@ label{display:block;margin:14px 0 5px;font-size:.88rem;font-weight:600;color:#3c
 .bottomNavBtn .icon{width:22px;height:22px}
 .searchIcon .icon{width:16px;height:16px;display:block}
 .adminBadge .icon,.callBrand .icon,button .icon{width:16px;height:16px}
-.callBtn .icon{width:28px;height:28px;color:#fff;stroke-width:2}
+.callBtn .icon{width:30px;height:30px;color:#fff;stroke-width:2}
+.callBtn .icon use{stroke:currentColor}
 .callBtn.off .icon{color:#111}
 .appBarLogo .icon{width:20px;height:20px;color:#fff}
 html.boot-pending #auth{visibility:hidden}
@@ -462,7 +463,8 @@ body.call-open .bottomNav,body.call-open .fab,body.call-open .sheetBackdrop,body
 .callView.connected .callAvatar{animation:none}
 .callView.video-on .callCenter{display:none}
 .callName{font-size:2rem;font-weight:800;letter-spacing:-.02em}
-.callStatus{opacity:.88;font-weight:600}
+.callStatus{opacity:.92;font-weight:600;display:flex;align-items:center;justify-content:center;gap:8px}
+.callStatus .icon{width:18px;height:18px;color:#fff}
 #localVideo{position:absolute;right:18px;bottom:calc(118px + env(safe-area-inset-bottom));
   width:118px;aspect-ratio:3/4;object-fit:cover;border-radius:20px;
   border:2.5px solid rgba(255,255,255,.75);box-shadow:0 16px 40px rgba(0,0,0,.5);background:#111}
