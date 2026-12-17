@@ -313,7 +313,22 @@ async function refreshContactPresence(name){
     if(current?.kind==='contact'&&current.id===name) renderChatHeader();
   }catch{}
 }
+function setDashboardOpen(open){
+  $('dashboard').classList.toggle('hidden',!open);
+  document.body.classList.toggle('dash-open',open);
+  $('adminBtn').classList.toggle('active',open);
+  if(open){
+    ['railChats','railInvites','railSettings'].forEach(id=>$(id).classList.remove('active'));
+  }else{
+    const view=!$('settingsView').classList.contains('hidden')?'settings':!$('invitesView').classList.contains('hidden')?'invites':'chats';
+    $('railChats').classList.toggle('active',view==='chats');
+    $('railInvites').classList.toggle('active',view==='invites');
+    $('railSettings').classList.toggle('active',view==='settings');
+  }
+  syncFab();
+}
 async function select(c){
+  if(document.body.classList.contains('dash-open')) setDashboardOpen(false);
   current=c; document.body.classList.add('chat-open'); replyTo=null; $('replyBar').classList.add('hidden');
   syncFab();
   const isGroup=c.kind==='group';
@@ -1311,11 +1326,11 @@ async function loadDashboard(){
 }
 $('adminBtn').onclick=async()=>{
   closeCompose();
-  $('dashboard').classList.remove('hidden');
-  syncFab();
-  try{await loadDashboard()}catch(e){alert(e.message);$('dashboard').classList.add('hidden');syncFab()}
+  document.body.classList.remove('chat-open');
+  setDashboardOpen(true);
+  try{await loadDashboard()}catch(e){alert(e.message);setDashboardOpen(false)}
 };
-$('dashClose').onclick=()=>{$('dashboard').classList.add('hidden');syncFab()};
+$('dashClose').onclick=()=>{setDashboardOpen(false);showSidebarView('chats');setBottomNav('chats')};
 $('adminUserSearch').addEventListener('input',()=>loadDashboard().catch(()=>{}));
 $('dashRefresh').onclick=()=>loadDashboard().catch(e=>alert(e.message));
 $('changePassBtn').onclick=async()=>{
@@ -1359,13 +1374,14 @@ $('broadcastBtn').onclick=async()=>{
 // Sidebar tabs: Chats / Invites
 function syncFab(){
   const onChats=!$('chatsView').classList.contains('hidden');
-  const dashOpen=!$('dashboard').classList.contains('hidden');
-  const mobileConversation=window.matchMedia('(max-width:820px)').matches
-    && document.body.classList.contains('chat-open');
-  // The new-message button belongs on the chat list only.
-  $('fabNew').classList.toggle('hidden',!onChats||dashOpen||mobileConversation);
+  const dashOpen=document.body.classList.contains('dash-open');
+  const mobile=window.matchMedia('(max-width:820px)').matches;
+  const mobileConversation=mobile&&document.body.classList.contains('chat-open');
+  // The new-message button belongs on the chat list. On desktop that list stays visible beside the dashboard.
+  $('fabNew').classList.toggle('hidden',!onChats||mobileConversation||(dashOpen&&mobile));
 }
 function showSidebarView(view){
+  if(document.body.classList.contains('dash-open')) setDashboardOpen(false);
   $('chatsView').classList.toggle('hidden',view!=='chats');
   $('invitesView').classList.toggle('hidden',view!=='invites');
   $('settingsView').classList.toggle('hidden',view!=='settings');
@@ -1385,7 +1401,7 @@ function fillSettings(){
 }
 $('railChats').onclick=()=>{showSidebarView('chats');setBottomNav('chats')};
 $('railInvites').onclick=()=>{showSidebarView('invites');setBottomNav('invites')};
-$('railSettings').onclick=()=>{$('dashboard').classList.add('hidden');showSidebarView('settings');setBottomNav('settings')};
+$('railSettings').onclick=()=>{showSidebarView('settings');setBottomNav('settings')};
 $('settingsExport').onclick=()=>$('exportVault').click();
 $('settingsLock').onclick=()=>$('lock').click();
 $('settingsAdmin').onclick=()=>$('adminBtn').click();
@@ -1406,7 +1422,7 @@ document.querySelectorAll('.bottomNavBtn').forEach(btn=>{
     if(view==='lock'){$('lock').click();return}
     if(view==='admin'){$('adminBtn').click();setBottomNav('admin');return}
     document.body.classList.remove('chat-open');
-    $('dashboard').classList.add('hidden');
+    setDashboardOpen(false);
     closeCompose();
     setBottomNav(view);
     syncFab();

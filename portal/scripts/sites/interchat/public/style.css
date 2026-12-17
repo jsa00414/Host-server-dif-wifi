@@ -206,7 +206,8 @@ details summary{cursor:pointer;color:var(--muted);padding:7px 0;font-size:.9rem;
 .reviewBox b{color:var(--muted);font-weight:600;display:inline-block;min-width:118px}
 
 /* Admin dashboard */
-.dashboard{position:fixed;inset:0;z-index:50;background:var(--bg);overflow:auto;padding:26px max(18px,4vw) 48px}
+.dashboard{grid-column:3;grid-row:1;min-width:0;min-height:0;background:var(--bg);overflow:auto;padding:26px 28px 48px}
+body.dash-open .chatPane{display:none}
 .dashHeader{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:20px}
 .dashHeader h2{font-size:1.7rem;letter-spacing:-.02em}
 .statCards{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin-bottom:18px}
@@ -265,7 +266,8 @@ details summary{cursor:pointer;color:var(--muted);padding:7px 0;font-size:.9rem;
   .loginWrap{padding:18px 14px calc(28px + env(safe-area-inset-bottom))}
   .authCard{padding:26px 20px}
   .steps{gap:4px}.stepTab{padding:6px 9px;font-size:.8rem}
-  .dashboard{padding:18px 14px calc(40px + env(safe-area-inset-bottom))}
+  .dashboard{position:fixed;inset:0 0 calc(78px + env(safe-area-inset-bottom)) 0;z-index:50;padding:18px 14px 24px}
+  body.dash-open .sidebar{display:none}
   .statCards{grid-template-columns:repeat(2,1fr)}
   .dashHeader h2{font-size:1.35rem}
 }
