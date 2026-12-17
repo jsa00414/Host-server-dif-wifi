@@ -1,0 +1,1019 @@
+// ɨռȶɛʀчат v2 client: web + PWA + Capacitor app share this file.
+const $=id=>document.getElementById(id);
+const enc=new TextEncoder(), dec=new TextDecoder();
+const b64=buf=>{const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)};
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+let me=null, contacts={}, groups={}, blocked=new Set();
+let current=null; // {kind:'contact'|'group', id}
+let privateKey=null, sharedKeys={}, groupKeys={}, vaultKey=null, saveTimer=null;
+let pc=null, dc=null, callPc=null, localStream=null, replyTo=null, recorder=null, recordChunks=[], lastTyping=0;
+
+const apiBase=()=>(localStorage.getItem('server')||'').replace(/\/$/,'');
+async function api(path,opts={}){
+  const r=await fetch(apiBase()+path,{...opts,headers:{'Content-Type':'application/json',...(me?.token?{Authorization:'Bearer '+me.token}:{})}});
+  const d=await r.json().catch(()=>({})); if(!r.ok)throw new Error(d.error||r.status); return d;
+}
+// ---- Encrypted vault: identity + history encrypted at rest with passphrase (PBKDF2 + AES-GCM)
+async function deriveVaultKey(passphrase,salt){
+  const base=await crypto.subtle.importKey('raw',enc.encode(passphrase),'PBKDF2',false,['deriveKey']);
+  return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:210000,hash:'SHA-256'},base,{name:'AES-GCM',length:256},true,['encrypt','decrypt']);
+}
+function save(){
+  if(!vaultKey||!me)return; clearTimeout(saveTimer);
+  saveTimer=setTimeout(async()=>{
+    const vault=JSON.parse(localStorage.getItem('vault'));
+    const iv=crypto.getRandomValues(new Uint8Array(12));
+    const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},vaultKey,enc.encode(JSON.stringify({me,contacts,groups,blocked:[...blocked]})));
+    localStorage.setItem('vault',JSON.stringify({salt:vault.salt,iv:b64(iv),ciphertext:b64(ct)}));
+  },150);
+}
+async function unlockVault(passphrase){
+  const vault=JSON.parse(localStorage.getItem('vault'));
+  vaultKey=await deriveVaultKey(passphrase,unb64(vault.salt));
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(vault.iv)},vaultKey,unb64(vault.ciphertext));
+  ({me,contacts,groups,blocked}=JSON.parse(dec.decode(pt))); blocked=new Set(blocked||[]);
+}
+async function createVault(passphrase){
+  const salt=crypto.getRandomValues(new Uint8Array(16));
+  vaultKey=await deriveVaultKey(passphrase,salt);
+  localStorage.setItem('vault',JSON.stringify({salt:b64(salt),iv:b64(new Uint8Array(12)),ciphertext:''}));
+  save();
+}
+// Stay signed in: keep this device's vault key so reload skips the passphrase.
+// The key is stored as a NON-EXTRACTABLE CryptoKey in IndexedDB — it can be
+// used by this app on this device, but its raw bytes cannot be read back out
+// of storage or copied to another device. (v21 stored the raw key in
+// localStorage, where anyone with the browser profile could copy it and
+// decrypt the vault without the passphrase; that legacy entry is removed.)
+// Only on your own device — Lock clears it and asks for the passphrase again.
+let sessionSaved=false;
+function sessionDb(){
+  return new Promise((resolve,reject)=>{
+    const req=indexedDB.open('interchat-session',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('keys');
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error);
+  });
+}
+async function sessionStore(mode,fn){
+  const db=await sessionDb();
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('keys',mode), store=tx.objectStore('keys');
+    const req=fn(store);
+    tx.oncomplete=()=>{db.close();resolve(req?.result)};
+    tx.onerror=()=>{db.close();reject(tx.error)};
+  });
+}
+async function clearSession(){
+  sessionSaved=false;
+  localStorage.removeItem('session'); // legacy v21 raw-key entry
+  try{await sessionStore('readwrite',s=>s.delete('vaultKey'))}catch{}
+}
+async function saveSession(){
+  try{
+    // Re-import as non-extractable so no copy of the raw key remains usable.
+    if(vaultKey.extractable){
+      const raw=await crypto.subtle.exportKey('raw',vaultKey);
+      vaultKey=await crypto.subtle.importKey('raw',raw,
+        {name:'AES-GCM',length:256},false,['encrypt','decrypt']);
+    }
+    await sessionStore('readwrite',s=>s.put(vaultKey,'vaultKey'));
+    localStorage.removeItem('session'); // legacy v21 raw-key entry
+    sessionSaved=true;
+  }catch{}
+}
+async function restoreSession(){
+  const vaultRaw=localStorage.getItem('vault');
+  if(!vaultRaw){localStorage.removeItem('session');return false}
+  try{
+    const vault=JSON.parse(vaultRaw);
+    let key=null;
+    try{key=await sessionStore('readonly',s=>s.get('vaultKey'))}catch{}
+    if(!key){
+      // One-time migration from v21's localStorage entry: use it once, then
+      // finishLogin() re-saves it as a non-extractable key and deletes it.
+      const legacy=localStorage.getItem('session');
+      if(!legacy)return false;
+      key=await crypto.subtle.importKey('raw',unb64(JSON.parse(legacy).key),
+        {name:'AES-GCM',length:256},true,['encrypt','decrypt']);
+    }
+    vaultKey=key;
+    const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(vault.iv)},vaultKey,unb64(vault.ciphertext));
+    ({me,contacts,groups,blocked}=JSON.parse(dec.decode(pt))); blocked=new Set(blocked||[]);
+    sessionSaved=true;
+    await finishLogin(); // re-saves the session in the new form
+    return true;
+  }catch{
+    await clearSession();
+    return false;
+  }
+}
+// ---- Pairwise + group crypto
+async function loadPrivate(){privateKey=await crypto.subtle.importKey('jwk',me.privateJwk,{name:'ECDH',namedCurve:'P-256'},true,['deriveKey'])}
+async function sharedKey(name){
+  if(sharedKeys[name])return sharedKeys[name];
+  const pub=await crypto.subtle.importKey('jwk',contacts[name].publicKey,{name:'ECDH',namedCurve:'P-256'},true,[]);
+  sharedKeys[name]=await crypto.subtle.deriveKey({name:'ECDH',public:pub},privateKey,{name:'AES-GCM',length:256},true,['encrypt','decrypt']);
+  return sharedKeys[name];
+}
+async function groupKey(id){
+  if(groupKeys[id])return groupKeys[id];
+  groupKeys[id]=await crypto.subtle.importKey('raw',unb64(groups[id].keyB64),{name:'AES-GCM'},false,['encrypt','decrypt']);
+  return groupKeys[id];
+}
+async function encryptWith(key,obj){
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(obj)));
+  return {iv:b64(iv),ciphertext:b64(ct)};
+}
+async function decryptWith(key,env){
+  const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(env.iv)},key,unb64(env.ciphertext));
+  return JSON.parse(dec.decode(pt));
+}
+const encryptFor=async(name,obj)=>encryptWith(await sharedKey(name),obj);
+const decryptFrom=async(name,env)=>decryptWith(await sharedKey(name),env);
+async function sendEnvelope(to,type,obj,groupId=null){
+  const env=groupId?await encryptWith(await groupKey(groupId),obj):await encryptFor(to,obj);
+  if(type==='message'&&!groupId&&dc?.readyState==='open'&&current?.kind==='contact'&&current.id===to){
+    dc.send(JSON.stringify(env)); return 'p2p';
+  }
+  await api('/api/messages',{method:'POST',body:JSON.stringify({to,type,groupId,...env})}); return 'relay';
+}
+// ---- Chat list + rendering
+const chatObj=()=>current?(current.kind==='group'?groups[current.id]:contacts[current.id]):null;
+function lastPreview(chat){
+  const m=(chat.messages||[]).at(-1); if(!m)return 'Tap to start chatting';
+  if(m.deleted)return '🚫 Message deleted';
+  return (m.from===me?.username?'You: ':'')+(m.text||('📎 '+(m.fileName||'file')));
+}
+function renderContacts(){
+  const box=$('contacts'); box.innerHTML='';
+  const active=$('activeRow'); active.innerHTML='';
+  const onlineNames=Object.keys(contacts).filter(n=>contacts[n].online);
+  active.classList.toggle('hidden',!onlineNames.length);
+  onlineNames.forEach(name=>{
+    const b=document.createElement('button'); b.className='activePerson'; b.type='button';
+    b.innerHTML=`<span class="avatar">${contacts[name].profile?.avatar||'💬'}<span class="dot"></span></span>`;
+    const label=document.createElement('span'); label.textContent='@'+name;
+    b.append(label); b.onclick=()=>select({kind:'contact',id:name});
+    active.append(b);
+  });
+  const q=($('chatSearch')?.value||'').toLowerCase();
+  const row=(avatar,name,preview,time,online,active,onclick)=>{
+    const b=document.createElement('button'); b.className='contact'+(active?' active':'');
+    b.innerHTML=`<span class="avatar">${avatar}${online?'<span class="dot"></span>':''}</span>
+      <span class="grow"><div class="name"></div><div class="preview"></div></span>
+      <span class="time">${time||''}</span>`;
+    b.querySelector('.name').textContent=name;
+    b.querySelector('.preview').textContent=preview;
+    b.onclick=onclick; box.append(b);
+  };
+  Object.keys(contacts).filter(n=>!q||n.includes(q)||(contacts[n].profile?.displayName||'').toLowerCase().includes(q))
+  .forEach(name=>{
+    const c=contacts[name], last=(c.messages||[]).at(-1);
+    row(c.profile?.avatar||'💬',
+        '@'+name+(blocked.has(name)?' 🚫':''),
+        lastPreview(c),
+        last?new Date(last.ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'',
+        c.online, current?.kind==='contact'&&current.id===name,
+        ()=>select({kind:'contact',id:name}));
+  });
+  Object.entries(groups).filter(([,g])=>!q||g.name.toLowerCase().includes(q))
+  .forEach(([id,g])=>{
+    const last=(g.messages||[]).at(-1);
+    row('👥',g.name,lastPreview(g),
+        last?new Date(last.ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'',
+        false,current?.kind==='group'&&current.id===id,
+        ()=>select({kind:'group',id}));
+  });
+  if(!box.children.length)box.innerHTML='<p class="small" style="padding:18px">No chats yet. Tap ✏️ to start one by username.</p>';
+}
+async function select(c){
+  current=c; document.body.classList.add('chat-open'); replyTo=null; $('replyBar').classList.add('hidden');
+  const isGroup=c.kind==='group';
+  $('chatTitle').textContent=isGroup?'👥 '+groups[c.id].name:(contacts[c.id].profile?.avatar||'💬')+' @'+c.id;
+  $('chatSubtitle').textContent=isGroup
+    ?groups[c.id].members.map(m=>'@'+m).join(', ')
+    :(contacts[c.id].profile?.displayName&&contacts[c.id].profile.displayName!==c.id
+        ?contacts[c.id].profile.displayName+' · ':'')
+      +(contacts[c.id].online?'🟢 online':'⚪ offline')+' · 🔒 encrypted';
+  ['text','send','record'].forEach(id=>$(id).disabled=false);
+  ['connectP2P','audioCall','videoCall'].forEach(id=>$(id).disabled=isGroup);
+  $('blockBtn').classList.toggle('hidden',isGroup);
+  $('blockBtn').textContent=blocked.has(c.id)?'Unblock':'Block';
+  renderMessages();
+}
+function renderMessages(){
+  const box=$('messages'); box.innerHTML=''; if(!current)return;
+  const q=$('search').value.toLowerCase();
+  (chatObj().messages||[]).filter(m=>!q||(m.text||m.fileName||'').toLowerCase().includes(q)).forEach(m=>{
+    const d=document.createElement('div'); d.className='msg '+(m.from===me.username?'me':'them');
+    if(m.deleted){d.textContent='🚫 This message was deleted';}
+    else{
+      if(m.replyText){const r=document.createElement('div');r.className='quote';r.textContent=m.replyText;d.append(r)}
+      if(m.kind==='file'&&m.mime?.startsWith('image/')){const img=document.createElement('img');img.src=m.dataUrl;d.append(img)}
+      else if(m.kind==='file'&&m.mime?.startsWith('audio/')){const a=document.createElement('audio');a.controls=true;a.src=m.dataUrl;d.append(a)}
+      else if(m.kind==='file'){const a=document.createElement('a');a.href=m.dataUrl;a.download=m.fileName;a.textContent='📎 '+m.fileName;d.append(a)}
+      if(m.text){const t=document.createElement('div');t.textContent=(current.kind==='group'&&m.from!==me.username?m.from+': ':'')+m.text;d.append(t)}
+      if(m.reactions&&Object.keys(m.reactions).length){const r=document.createElement('div');r.className='reactions';r.textContent=Object.values(m.reactions).join(' ');d.append(r)}
+    }
+    const meta=document.createElement('div'); meta.className='meta';
+    meta.textContent=new Date(m.ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})
+      +(m.from===me.username?(m.read?' ✓✓':' ✓'):'')+(m.expiresAt?' ⏳':'');
+    d.append(meta);
+    d.onclick=()=>messageActions(m);
+    box.append(d);
+  });
+  box.scrollTop=box.scrollHeight; renderContacts();
+}
+async function messageActions(m){
+  const choice=prompt('Type: react / reply / delete','react'); if(!choice)return;
+  if(choice==='react'){
+    m.reactions??={}; m.reactions[me.username]='❤️'; save(); renderMessages();
+    await broadcast({kind:'reaction',targetId:m.id,emoji:'❤️'});
+  }else if(choice==='reply'){
+    replyTo=m; $('replyBar').textContent='Replying to: '+(m.text||m.fileName||'message');
+    $('replyBar').classList.remove('hidden'); $('text').focus();
+  }else if(choice==='delete'&&m.from===me.username){
+    m.deleted=true; m.text=''; m.dataUrl=null; save(); renderMessages();
+    await broadcast({kind:'delete',targetId:m.id});
+  }
+}
+function addMessage(chat,msg){chat.messages??=[];chat.messages.push(msg);save();if(chatObj()===chat)renderMessages()}
+async function broadcast(obj){
+  if(!current)return;
+  if(current.kind==='group'){
+    for(const member of groups[current.id].members)
+      if(member!==me.username)await sendEnvelope(member,'message',obj,current.id);
+  }else await sendEnvelope(current.id,'message',obj);
+}
+async function sendChatObject(obj){
+  const secs=Number($('disappear').value);
+  obj.id=crypto.randomUUID(); obj.ts=Date.now();
+  if(secs)obj.expiresAt=Date.now()+secs*1000;
+  if(replyTo){obj.replyText=(replyTo.text||replyTo.fileName||'message').slice(0,120);replyTo=null;$('replyBar').classList.add('hidden')}
+  addMessage(chatObj(),{...obj,from:me.username});
+  await broadcast(obj);
+}
+// ---- Incoming envelopes
+async function ensureContact(name){
+  if(!contacts[name]){
+    const u=await api('/api/users/'+encodeURIComponent(name));
+    contacts[name]={publicKey:u.publicKey,profile:u.profile,online:u.online,messages:[]}; save(); renderContacts();
+  }
+  return contacts[name];
+}
+function findMessage(chat,id){return (chat?.messages||[]).find(m=>m.id===id)}
+async function handleObject(from,obj,groupId){
+  if(blocked.has(from))return;
+  if(obj.kind==='group-invite'){
+    groups[obj.groupId]={name:obj.name,members:obj.members,keyB64:obj.groupKey,messages:groups[obj.groupId]?.messages||[]};
+    delete groupKeys[obj.groupId]; save(); renderContacts(); return;
+  }
+  const chat=groupId?groups[groupId]:contacts[from];
+  if(!chat)return;
+  if(obj.kind==='text'||obj.kind==='file'){
+    addMessage(chat,{...obj,from});
+    if(!groupId)sendEnvelope(from,'signal',{kind:'receipt',targetId:obj.id}).catch(()=>{});
+  }else if(obj.kind==='reaction'){
+    const m=findMessage(chat,obj.targetId); if(m){m.reactions??={};m.reactions[from]=obj.emoji;save();renderMessages()}
+  }else if(obj.kind==='delete'){
+    const m=findMessage(chat,obj.targetId); if(m&&m.from===from){m.deleted=true;m.text='';m.dataUrl=null;save();renderMessages()}
+  }else if(obj.kind==='receipt'){
+    const m=findMessage(contacts[from],obj.targetId); if(m){m.read=true;save();renderMessages()}
+  }else if(obj.kind==='typing'){
+    if(current?.kind==='contact'&&current.id===from){
+      $('typing').textContent=from+' is typing…';
+      setTimeout(()=>$('typing').textContent='',2500);
+    }
+  }else if(obj.kind==='signal'){await handleSignal(from,obj.signal)}
+  else if(obj.kind==='call-signal'){await handleCallSignal(from,obj.signal)}
+}
+async function handleEnvelope(env){
+  if(blocked.has(env.from))return;
+  await ensureContact(env.from);
+  const obj=env.groupId
+    ? await decryptWith(await groupKey(env.groupId),env)
+    : await decryptFrom(env.from,env);
+  await handleObject(env.from,obj,env.groupId);
+}
+async function poll(){
+  if(!me)return;
+  try{
+    const {messages}=await api('/api/inbox'); const done=[];
+    for(const m of messages){
+      try{await handleEnvelope(m);done.push(m.id)}
+      catch(e){console.warn('Decrypt failed (unknown group key?)',e);done.push(m.id)}
+    }
+    if(done.length)await api('/api/ack',{method:'POST',body:JSON.stringify({ids:done})});
+  }catch(e){$('status').textContent='Connection problem: '+e.message}
+}
+async function heartbeat(){
+  if(!me)return;
+  try{
+    await api('/api/presence',{method:'POST',body:'{}'});
+    for(const name of Object.keys(contacts)){
+      const u=await api('/api/users/'+encodeURIComponent(name));
+      contacts[name].online=u.online;
+    }
+    renderContacts();
+  }catch{}
+}
+setInterval(()=>{ // disappearing messages cleanup
+  let changed=false;
+  [...Object.values(contacts),...Object.values(groups)].forEach(chat=>{
+    const before=(chat.messages||[]).length;
+    chat.messages=(chat.messages||[]).filter(m=>!m.expiresAt||m.expiresAt>Date.now());
+    if(chat.messages.length!==before)changed=true;
+  });
+  if(changed){save();renderMessages()}
+},1000);
+// ---- WebRTC peer-to-peer data channel (signaling itself is encrypted + relayed)
+const rtcConfig={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
+function newPeer(name){
+  pc=new RTCPeerConnection(rtcConfig);
+  pc.onicecandidate=e=>{if(e.candidate)sendEnvelope(name,'signal',{kind:'signal',signal:{candidate:e.candidate}})};
+  pc.onconnectionstatechange=()=>$('p2pStatus').textContent='P2P: '+pc.connectionState;
+  pc.ondatachannel=e=>setupChannel(e.channel,name);
+  return pc;
+}
+function setupChannel(channel,name){
+  dc=channel;
+  dc.onopen=()=>$('p2pStatus').textContent='P2P connected — messages go device-to-device (still encrypted)';
+  dc.onclose=()=>$('p2pStatus').textContent='P2P closed — relay mode';
+  dc.onmessage=async e=>{const env=JSON.parse(e.data);await handleObject(name,await decryptFrom(name,env),null)};
+}
+async function handleSignal(from,signal){
+  if(!pc||pc.connectionState==='closed')newPeer(from);
+  if(signal.sdp){
+    await pc.setRemoteDescription(signal.sdp);
+    if(signal.sdp.type==='offer'){
+      const ans=await pc.createAnswer(); await pc.setLocalDescription(ans);
+      await sendEnvelope(from,'signal',{kind:'signal',signal:{sdp:pc.localDescription}});
+    }
+  }else if(signal.candidate){try{await pc.addIceCandidate(signal.candidate)}catch{}}
+}
+// ---- Audio/video calls over WebRTC (encrypted signaling, media peer-to-peer)
+let callPeer=null, callVideo=false, callTimerInt=null, callStartedAt=null, pendingOffer=null, facingMode='user';
+let ringInt=null, ringCtx=null, incomingTimeout=null;
+function startRinging(){
+  stopRinging();
+  const buzz=()=>{if(navigator.vibrate)navigator.vibrate([350,180,350])};
+  buzz();
+  try{
+    ringCtx=new (window.AudioContext||window.webkitAudioContext)();
+    const tone=()=>{
+      if(!ringCtx)return;
+      [0,0.28].forEach(off=>{
+        const o=ringCtx.createOscillator(),g=ringCtx.createGain();
+        o.type='sine'; o.frequency.value=880;
+        g.gain.setValueAtTime(0.0001,ringCtx.currentTime+off);
+        g.gain.exponentialRampToValueAtTime(0.12,ringCtx.currentTime+off+0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001,ringCtx.currentTime+off+0.24);
+        o.connect(g).connect(ringCtx.destination);
+        o.start(ringCtx.currentTime+off); o.stop(ringCtx.currentTime+off+0.26);
+      });
+    };
+    tone(); ringInt=setInterval(()=>{tone();buzz()},2200);
+  }catch{ringInt=setInterval(buzz,2200)}
+}
+function stopRinging(){
+  clearInterval(ringInt); ringInt=null;
+  clearTimeout(incomingTimeout); incomingTimeout=null;
+  if(navigator.vibrate)navigator.vibrate(0);
+  ringCtx?.close().catch(()=>{}); ringCtx=null;
+}
+function showCallView(name,status,video){
+  callPeer=name; callVideo=!!video;
+  const view=$('callView');
+  view.classList.remove('hidden','connected','video-on');
+  view.classList.toggle('audio-only',!video);
+  $('callAvatar').textContent=contacts[name]?.profile?.avatar||'💬';
+  $('callName').textContent='@'+name;
+  $('callStatus').textContent=status;
+  $('callTimer').classList.add('hidden');
+  $('incomingActions').classList.add('hidden');
+  $('callControls').classList.remove('hidden');
+  $('muteBtn').classList.remove('off'); $('cameraBtn').classList.remove('off');
+  $('cameraBtn').style.display=video?'':'none';
+  $('flipBtn').style.display=video?'':'none';
+}
+function callConnected(){
+  $('callView').classList.add('connected');
+  if(callVideo)$('callView').classList.add('video-on');
+  $('callStatus').textContent='Connected · 🔒 encrypted';
+  if(callStartedAt)return;
+  callStartedAt=Date.now();
+  $('callTimer').classList.remove('hidden');
+  callTimerInt=setInterval(()=>{
+    const s=Math.floor((Date.now()-callStartedAt)/1000);
+    $('callTimer').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+  },500);
+}
+function wireCallPc(name){
+  callPc=new RTCPeerConnection(rtcConfig);
+  localStream.getTracks().forEach(tr=>callPc.addTrack(tr,localStream));
+  callPc.ontrack=e=>{
+    $('remoteVideo').srcObject=e.streams[0];
+    if(e.track.kind==='video')$('callView').classList.add('video-on');
+    callConnected();
+  };
+  callPc.onconnectionstatechange=()=>{
+    if(callPc?.connectionState==='connected')callConnected();
+    if(['failed','disconnected'].includes(callPc?.connectionState))
+      $('callStatus').textContent='Connection lost…';
+  };
+  callPc.onicecandidate=e=>{if(e.candidate)sendEnvelope(name,'signal',{kind:'call-signal',signal:{candidate:e.candidate}})};
+}
+async function startCall(video){
+  if(!current||current.kind!=='contact')return;
+  const name=current.id;
+  showCallView(name,video?'Starting video call…':'Calling…',video);
+  try{
+    localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:video?{facingMode}:false});
+  }catch(e){endCall(false);throw e}
+  $('localVideo').srcObject=localStream;
+  wireCallPc(name);
+  const offer=await callPc.createOffer(); await callPc.setLocalDescription(offer);
+  await sendEnvelope(name,'signal',{kind:'call-signal',signal:{sdp:callPc.localDescription,video}});
+  $('callStatus').textContent='Calling @'+name+'…';
+  $('p2pStatus').textContent='Calling '+name+'…';
+}
+async function handleCallSignal(from,signal){
+  if(signal.hangup){endCall(false);return}
+  if(signal.sdp&&signal.sdp.type==='offer'){
+    pendingOffer={from,signal};
+    showCallView(from,(signal.video?'Incoming video call':'Incoming voice call')+' · 🔒 encrypted',!!signal.video);
+    $('callControls').classList.add('hidden');
+    $('incomingActions').classList.remove('hidden');
+    if(!contacts[from]){try{const c=await ensureContact(from);
+      $('callAvatar').textContent=c.profile?.avatar||'💬'}catch{}}
+    startRinging();
+    incomingTimeout=setTimeout(()=>{if(pendingOffer)endCall(true)},45000);
+  }else if(signal.sdp&&callPc){
+    await callPc.setRemoteDescription(signal.sdp);
+    $('callStatus').textContent='Connecting…';
+  }else if(signal.candidate&&callPc){
+    try{await callPc.addIceCandidate(signal.candidate)}catch{}
+  }
+}
+async function acceptCall(){
+  if(!pendingOffer)return;
+  const {from,signal}=pendingOffer; pendingOffer=null; stopRinging();
+  $('incomingActions').classList.add('hidden');
+  $('callControls').classList.remove('hidden');
+  $('callStatus').textContent='Connecting…';
+  try{
+    localStream=await navigator.mediaDevices.getUserMedia(
+      {audio:true,video:signal.video?{facingMode}:false});
+  }catch(e){endCall(true);alert(e.message);return}
+  $('localVideo').srcObject=localStream;
+  wireCallPc(from);
+  await callPc.setRemoteDescription(signal.sdp);
+  const ans=await callPc.createAnswer(); await callPc.setLocalDescription(ans);
+  await sendEnvelope(from,'signal',{kind:'call-signal',signal:{sdp:callPc.localDescription}});
+}
+function endCall(notify=true){
+  stopRinging();
+  const peer=callPeer||pendingOffer?.from||current?.id;
+  if(notify&&peer)sendEnvelope(peer,'signal',{kind:'call-signal',signal:{hangup:true}}).catch(()=>{});
+  pendingOffer=null; callPeer=null; callStartedAt=null;
+  clearInterval(callTimerInt); callTimerInt=null;
+  localStream?.getTracks().forEach(tr=>tr.stop()); localStream=null;
+  callPc?.close(); callPc=null;
+  $('remoteVideo').srcObject=null; $('localVideo').srcObject=null;
+  $('callView').classList.add('hidden');
+  $('callView').classList.remove('connected','video-on','audio-only');
+}
+// ---- UI events
+// ---- Full login page: sign in / create account
+function authError(msg){
+  const e=$('authError'); e.textContent=msg; e.classList.remove('hidden');
+  const card=document.querySelector('.authCard'); card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
+}
+function authNotice(msg){const n=$('authNotice');n.textContent=msg;n.classList.remove('hidden')}
+let serverNeedsFirstAccount=false;
+async function refreshServerInfo(){
+  try{
+    localStorage.setItem('server',$('server').value.trim());
+    const r=await api('/api/server-info');
+    serverNeedsFirstAccount=!!r.needsFirstAccount;
+  }catch{serverNeedsFirstAccount=false}
+  if(serverNeedsFirstAccount){
+    $('inviteLegend').textContent='🛠️ Set up this server';
+    $('inviteIntro').textContent='This is a brand-new server with no accounts yet, so no invite code is needed. The first account you create becomes the admin and can invite everyone else.';
+    $('inviteHint').textContent='Leave the invite code blank and tap Next.';
+  }else{
+    $('inviteLegend').textContent='🎟️ Enter your invite code';
+    $('inviteIntro').textContent='ɨռȶɛʀчат is invite-only. Ask someone who already has an account for a code.';
+    $('inviteHint').textContent='Codes look like INTER-XXXX-XXXX and work once.';
+  }
+  return serverNeedsFirstAccount;
+}
+function showTab(create){
+  if(create)refreshServerInfo();
+  $('tabCreate').classList.toggle('active',create);
+  $('tabSignIn').classList.toggle('active',!create);
+  $('createForm').classList.toggle('hidden',!create);
+  $('signInForm').classList.toggle('hidden',create);
+  $('authError').classList.add('hidden');
+}
+$('tabSignIn').onclick=()=>showTab(false);
+$('tabCreate').onclick=()=>showTab(true);
+document.querySelectorAll('.togglePass').forEach(b=>b.onclick=()=>{
+  const input=$(b.dataset.target);
+  input.type=input.type==='password'?'text':'password';
+  b.textContent=input.type==='password'?'Show':'Hide';
+});
+$('loginPassphrase').addEventListener('keyup',e=>
+  $('capsWarning').classList.toggle('hidden',!e.getModifierState?.('CapsLock')));
+$('forgotBtn').onclick=()=>$('forgotPanel').classList.toggle('hidden');
+$('avatar').onchange=()=>$('avatarPreview').textContent=$('avatar').value;
+function strength(pass){
+  let s=0; if(pass.length>=8)s++; if(pass.length>=12)s++;
+  if(/[a-z]/.test(pass)&&/[A-Z]/.test(pass))s++;
+  if(/\d/.test(pass))s++; if(/[^A-Za-z0-9]/.test(pass))s++;
+  return s;
+}
+$('newPassphrase').addEventListener('input',()=>{
+  const s=strength($('newPassphrase').value);
+  const labels=['Too weak','Weak','Okay','Good','Strong','Excellent'];
+  $('strengthBar').style.width=(s*20)+'%';
+  $('strengthBar').style.background=['#b3261e','#b3261e','#e8a13a','#e8a13a','#00a884','#00a884'][s];
+  $('strengthText').textContent=$('newPassphrase').value?labels[s]+' — a long passphrase of several words is best':'';
+});
+let usernameTimer=null;
+$('newUsername').addEventListener('input',()=>{
+  clearTimeout(usernameTimer);
+  const name=$('newUsername').value.trim().toLowerCase();
+  if(!/^[a-z0-9_.-]{3,32}$/.test(name)){$('usernameHint').textContent='3–32 characters: letters, numbers, _ . -';return}
+  $('usernameHint').textContent='Checking availability…';
+  usernameTimer=setTimeout(async()=>{
+    try{await api('/api/users/'+encodeURIComponent(name));$('usernameHint').textContent='❌ '+name+' is already taken on this server'}
+    catch{$('usernameHint').textContent='✅ '+name+' is available'}
+  },400);
+});
+async function finishLogin(inviteCode){
+  const r=await api('/api/register',{method:'POST',body:JSON.stringify(
+    {username:me.username,publicKey:me.publicJwk,token:me.token,profile:me.profile,inviteCode})});
+  me.token=r.token; me.role=r.role||me.role||'member';
+  if($('rememberMe').checked){
+    localStorage.setItem('loginHint',me.username);
+    await saveSession();
+  }else{
+    localStorage.removeItem('loginHint');
+    await clearSession();
+  }
+  save(); await start();
+}
+$('signInForm').onsubmit=async e=>{
+  e.preventDefault(); $('authError').classList.add('hidden');
+  const btn=$('signInBtn'); btn.disabled=true; btn.textContent='Unlocking…';
+  try{
+    localStorage.setItem('server',$('server').value.trim());
+    if(!localStorage.getItem('vault'))
+      throw new Error('No account on this device yet. Create an account, or import your encrypted backup first.');
+    await unlockVault($('loginPassphrase').value);
+    const entered=$('loginUsername').value.trim().toLowerCase();
+    if(entered&&entered!==me.username)
+      throw new Error('This device holds the account "'+me.username+'", not "'+entered+'".');
+    await finishLogin();
+  }catch(err){
+    authError(err.message.includes('operation-specific')?'Wrong passphrase. Check Caps Lock and try again.':err.message);
+  }finally{btn.disabled=false;btn.textContent='Sign in & unlock'}
+};
+$('checkInvite').onclick=async()=>{
+  const code=$('inviteCode').value.trim().toUpperCase();
+  if(!code){
+    if(await refreshServerInfo())return;
+    $('inviteHint').textContent='Enter the code someone with an account gave you.';return;
+  }
+  try{
+    localStorage.setItem('server',$('server').value.trim());
+    const r=await api('/api/invites/validate',{method:'POST',body:JSON.stringify({code})});
+    $('inviteHint').textContent='✅ Valid code — invited by @'+r.invitedBy+', expires '+new Date(r.expiresAt).toLocaleDateString()+'.';
+  }catch(err){$('inviteHint').textContent='❌ '+err.message}
+};
+
+// Signup wizard: Invite ➜ Profile ➜ Passphrase ➜ Done
+let signupStep=1;
+function showStep(n){
+  signupStep=Math.min(4,Math.max(1,n));
+  document.querySelectorAll('.signupStep').forEach(f=>
+    f.classList.toggle('hidden',Number(f.dataset.step)!==signupStep));
+  document.querySelectorAll('.stepTab').forEach(tab=>{
+    const s=Number(tab.dataset.step);
+    tab.classList.toggle('active',s===signupStep);
+    tab.classList.toggle('done',s<signupStep);
+    tab.querySelector('.stepNum').textContent=s<signupStep?'✓':s;
+  });
+  $('stepBack').classList.toggle('hidden',signupStep===1);
+  $('stepNext').classList.toggle('hidden',signupStep===4);
+  $('stepCount').textContent='Step '+signupStep+' of 4';
+  $('authError').classList.add('hidden');
+  if(signupStep===4){
+    $('reviewBox').innerHTML='';
+    const rows=[
+      ['Invite code',$('inviteCode').value.trim().toUpperCase()||'None — first account (admin)'],
+      ['Display name',($('avatar').value+' '+($('displayName').value.trim()||$('newUsername').value.trim()))],
+      ['Username','@'+$('newUsername').value.trim().toLowerCase()],
+      ['Passphrase','•••••••• ('+$('newPassphrase').value.length+' characters)'],
+    ];
+    rows.forEach(([k,v])=>{
+      const d=document.createElement('div');
+      const b=document.createElement('b'); b.textContent=k;
+      d.append(b,document.createTextNode(v)); $('reviewBox').append(d);
+    });
+  }
+}
+async function validateStep(n){
+  if(n===1){
+    const code=$('inviteCode').value.trim().toUpperCase();
+    localStorage.setItem('server',$('server').value.trim());
+    if(!code){
+      if(await refreshServerInfo())return true;
+      throw new Error('Enter your invite code');
+    }
+    const r=await api('/api/invites/validate',{method:'POST',body:JSON.stringify({code})});
+    $('inviteHint').textContent='✅ Valid code — invited by @'+r.invitedBy+'.';
+    return true;
+  }
+  if(n===2){
+    const name=$('newUsername').value.trim().toLowerCase();
+    if(!/^[a-z0-9_.-]{3,32}$/.test(name))throw new Error('Username must be 3–32 characters: letters, numbers, _ . -');
+    try{await api('/api/users/'+encodeURIComponent(name));throw new Error('@'+name+' is already taken on this server')}
+    catch(e){if(e.message.includes('already taken'))throw e;/* 404 = available */}
+    return true;
+  }
+  if(n===3){
+    if($('newPassphrase').value.length<8)throw new Error('Passphrase must be at least 8 characters');
+    if($('newPassphrase').value!==$('confirmPassphrase').value)throw new Error('Passphrases do not match');
+    if(!$('understand').checked)throw new Error('Please tick the box confirming you understand passphrase recovery');
+    return true;
+  }
+  return true;
+}
+$('stepNext').onclick=async()=>{
+  const btn=$('stepNext'); btn.disabled=true; btn.textContent='Checking…';
+  try{await validateStep(signupStep);showStep(signupStep+1)}
+  catch(e){authError(e.message)}
+  finally{btn.disabled=false;btn.textContent='Next →'}
+};
+$('stepBack').onclick=()=>showStep(signupStep-1);
+document.querySelectorAll('.stepTab').forEach(tab=>tab.onclick=async()=>{
+  const target=Number(tab.dataset.step);
+  if(target<signupStep){showStep(target);return}
+  try{for(let s=signupStep;s<target;s++)await validateStep(s);showStep(target)}
+  catch(e){authError(e.message)}
+});
+showStep(1);
+
+$('createForm').onsubmit=async e=>{
+  e.preventDefault(); $('authError').classList.add('hidden');
+  const btn=$('createBtn'); btn.disabled=true; btn.textContent='Creating your keys…';
+  try{
+    const username=$('newUsername').value.trim().toLowerCase();
+    const passphrase=$('newPassphrase').value;
+    if(!/^[a-z0-9_.-]{3,32}$/.test(username))throw new Error('Username must be 3–32 characters: letters, numbers, _ . -');
+    if(passphrase.length<8)throw new Error('Passphrase must be at least 8 characters');
+    if(passphrase!==$('confirmPassphrase').value)throw new Error('Passphrases do not match');
+    if(!$('understand').checked)throw new Error('Please tick the box confirming you understand passphrase recovery');
+    const inviteCode=$('inviteCode').value.trim().toUpperCase();
+    if(!inviteCode&&!(await refreshServerInfo()))
+      throw new Error('An invite code from an existing member is required');
+    if(localStorage.getItem('vault')&&!confirm('This device already has an account. Creating a new one replaces it here (export a backup first if you need it). Continue?'))
+      throw new Error('Cancelled');
+    localStorage.setItem('server',$('server').value.trim());
+    const pair=await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'},true,['deriveKey']);
+    me={username,token:null,
+        profile:{displayName:$('displayName').value.trim()||username,avatar:$('avatar').value},
+        privateJwk:await crypto.subtle.exportKey('jwk',pair.privateKey),
+        publicJwk:await crypto.subtle.exportKey('jwk',pair.publicKey)};
+    contacts={}; groups={}; blocked=new Set();
+    await createVault(passphrase);
+    await finishLogin(inviteCode);
+  }catch(err){authError(err.message)}
+  finally{btn.disabled=false;btn.textContent='Create account'}
+};
+$('exportVault').onclick=()=>{
+  const v=localStorage.getItem('vault'); if(!v)return alert('No backup yet — create/unlock first');
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([v],{type:'application/json'}));
+  a.download='interchat-encrypted-backup.json'; a.click();
+};
+$('importVault').onchange=async e=>{
+  const f=e.target.files[0]; if(!f)return;
+  await clearSession(); // a saved session belongs to the old vault
+  localStorage.setItem('vault',await f.text());
+  authNotice('Backup imported. Now sign in with its passphrase.');showTab(false);
+};
+$('lock').onclick=async()=>{await clearSession();location.reload()};
+$('addContact').onclick=async()=>{
+  try{const n=$('contactName').value.trim().toLowerCase();
+      if(n===me.username)throw new Error('That is you');
+      await ensureContact(n); closeCompose(); await select({kind:'contact',id:n});
+  }catch(e){alert(e.message)}
+};
+$('createGroup').onclick=async()=>{
+  try{
+    const name=$('groupName').value.trim(); if(!name)throw new Error('Group name required');
+    const members=[...new Set($('groupMembers').value.split(',').map(s=>s.trim().toLowerCase()).filter(Boolean))];
+    if(!members.length)throw new Error('Add at least one member username');
+    for(const m of members)await ensureContact(m);
+    const key=await crypto.subtle.generateKey({name:'AES-GCM',length:256},true,['encrypt','decrypt']);
+    const keyB64=b64(await crypto.subtle.exportKey('raw',key));
+    const id=crypto.randomUUID();
+    groups[id]={name,members:[me.username,...members],keyB64,messages:[]}; save(); renderContacts(); closeCompose();
+    // Group key is sent to each member inside their pairwise encrypted channel.
+    for(const m of members)
+      await sendEnvelope(m,'message',{kind:'group-invite',groupId:id,name,members:groups[id].members,groupKey:keyB64});
+    await select({kind:'group',id});
+  }catch(e){alert(e.message)}
+};
+$('send').onclick=async()=>{
+  const text=$('text').value.trim(); if(!text||!current)return; $('text').value='';
+  try{await sendChatObject({kind:'text',text})}catch(e){alert('Send failed: '+e.message)}
+};
+$('text').addEventListener('keydown',e=>{if(e.key==='Enter')$('send').click()});
+$('text').addEventListener('input',()=>{
+  if(current?.kind==='contact'&&Date.now()-lastTyping>3000){
+    lastTyping=Date.now();
+    sendEnvelope(current.id,'signal',{kind:'typing'}).catch(()=>{});
+  }
+});
+$('search').addEventListener('input',renderMessages);
+$('chatSearch').addEventListener('input',renderContacts);
+$('backBtn').onclick=()=>{document.body.classList.remove('chat-open');setBottomNav('chats')};
+$('blockBtn').onclick=()=>{
+  if(!current||current.kind!=='contact')return;
+  blocked.has(current.id)?blocked.delete(current.id):blocked.add(current.id);
+  save(); renderContacts(); select(current);
+};
+$('connectP2P').onclick=async()=>{
+  if(!current||current.kind!=='contact')return;
+  newPeer(current.id); setupChannel(pc.createDataChannel('chat'),current.id);
+  const offer=await pc.createOffer(); await pc.setLocalDescription(offer);
+  await sendEnvelope(current.id,'signal',{kind:'signal',signal:{sdp:pc.localDescription}});
+  $('p2pStatus').textContent='P2P invitation sent…';
+};
+$('audioCall').onclick=()=>startCall(false).catch(e=>alert(e.message));
+$('videoCall').onclick=()=>startCall(true).catch(e=>alert(e.message));
+$('hangup').onclick=()=>endCall(true);
+$('acceptCall').onclick=()=>acceptCall();
+$('declineCall').onclick=()=>endCall(true);
+$('muteBtn').onclick=()=>{
+  const track=localStream?.getAudioTracks()[0]; if(!track)return;
+  track.enabled=!track.enabled;
+  $('muteBtn').classList.toggle('off',!track.enabled);
+  $('muteBtn').firstChild.textContent=track.enabled?'🎙️':'🔇';
+};
+$('cameraBtn').onclick=()=>{
+  const track=localStream?.getVideoTracks()[0]; if(!track)return;
+  track.enabled=!track.enabled;
+  $('cameraBtn').classList.toggle('off',!track.enabled);
+  $('localVideo').style.display=track.enabled?'':'none';
+};
+$('flipBtn').onclick=async()=>{
+  if(!callPc||!localStream)return;
+  facingMode=facingMode==='user'?'environment':'user';
+  try{
+    const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode}});
+    const newTrack=stream.getVideoTracks()[0];
+    const sender=callPc.getSenders().find(s=>s.track?.kind==='video');
+    if(sender)await sender.replaceTrack(newTrack);
+    localStream.getVideoTracks().forEach(tr=>{tr.stop();localStream.removeTrack(tr)});
+    localStream.addTrack(newTrack);
+    $('localVideo').srcObject=localStream;
+  }catch(e){alert('Could not flip camera: '+e.message)}
+};
+async function sendFile(file){
+  if(file.size>2_000_000)throw new Error('File too large for prototype (max ~2 MB)');
+  const dataUrl=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(file)});
+  await sendChatObject({kind:'file',fileName:file.name,mime:file.type,dataUrl,text:''});
+}
+$('fileInput').onchange=async e=>{
+  try{if(e.target.files[0])await sendFile(e.target.files[0])}catch(err){alert(err.message)}
+  e.target.value='';
+};
+$('record').onclick=async()=>{
+  try{
+    if(recorder?.state==='recording'){recorder.stop();$('record').textContent='🎙️';return}
+    const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+    recorder=new MediaRecorder(stream); recordChunks=[];
+    recorder.ondataavailable=e=>recordChunks.push(e.data);
+    recorder.onstop=async()=>{
+      stream.getTracks().forEach(t=>t.stop());
+      const blob=new Blob(recordChunks,{type:recorder.mimeType||'audio/webm'});
+      await sendFile(new File([blob],'voice-note.webm',{type:blob.type}));
+    };
+    recorder.start(); $('record').textContent='⏹️ Stop';
+  }catch(e){alert(e.message)}
+};
+async function loadInvites(){
+  try{
+    const {invites}=await api('/api/invites');
+    const box=$('myInvites'); box.innerHTML=invites.length?'':'No invite codes yet.';
+    invites.slice().reverse().forEach(i=>{
+      const row=document.createElement('div'); row.className='row';
+      const label=document.createElement('span');
+      label.textContent=i.status==='used'?`✅ Used by @${i.usedBy}`
+        :i.status==='active'?`🎟️ Active · expires ${new Date(i.expiresAt).toLocaleDateString()}`
+        :`• ${i.status}`;
+      row.append(label);
+      if(i.status==='active'){
+        const b=document.createElement('button'); b.className='ghost'; b.textContent='Revoke';
+        b.onclick=async()=>{await api('/api/invites/revoke',{method:'POST',body:JSON.stringify({id:i.id})});loadInvites()};
+        row.append(b);
+      }
+      box.append(row);
+    });
+  }catch{}
+}
+$('makeInvite').onclick=async()=>{
+  try{
+    const r=await api('/api/invites',{method:'POST',body:'{}'});
+    $('newInvite').classList.remove('hidden');
+    $('inviteCodeOut').value=r.code;
+    loadInvites();
+  }catch(e){alert(e.message)}
+};
+$('copyInvite').onclick=async()=>{
+  try{await navigator.clipboard.writeText($('inviteCodeOut').value);$('copyInvite').textContent='Copied ✓'}
+  catch{$('inviteCodeOut').select();document.execCommand('copy')}
+};
+
+// ---- Admin dashboard ----
+let adminUsersCache=[];
+async function loadDashboard(){
+  const [overview,users,invites]=await Promise.all([
+    api('/api/admin/overview'),api('/api/admin/users'),api('/api/admin/invites')]);
+  adminUsersCache=users.users;
+  const stats=[
+    [overview.users,'Total users'],[overview.online,'Online now'],
+    [overview.admins,'Admins'],[overview.disabled,'Disabled'],
+    [overview.invitesActive,'Active invites'],[overview.invitesUsed,'Invites used'],
+    [overview.queuedMessages,'Queued encrypted msgs'],
+    [Math.floor(overview.uptimeSeconds/60)+'m','Server uptime'],
+  ];
+  $('statCards').innerHTML='';
+  stats.forEach(([num,label])=>{
+    const d=document.createElement('div'); d.className='statCard';
+    d.innerHTML='<div class="num"></div><div class="label"></div>';
+    d.querySelector('.num').textContent=num;
+    d.querySelector('.label').textContent=label;
+    $('statCards').append(d);
+  });
+  const tbody=$('adminUsers'); tbody.innerHTML='';
+  const q=($('adminUserSearch').value||'').trim().toLowerCase().replace(/^@/,'');
+  users.users.filter(u=>!q||u.username.includes(q)).forEach(u=>{
+    const tr=document.createElement('tr');
+    const cells=[
+      `${u.profile?.avatar||'💬'} @${u.username}${u.profile?.displayName&&u.profile.displayName!==u.username?' · '+u.profile.displayName:''}`,
+      '',u.disabled?'🚫 Disabled':(u.online?'🟢 Online':'⚪ Offline'),
+      u.invitedBy?'@'+u.invitedBy:'—',
+      u.createdAt?new Date(u.createdAt).toLocaleDateString():'—',''];
+    cells.forEach((c,i)=>{
+      const td=document.createElement('td');
+      if(i===1){const b=document.createElement('span');b.className='roleBadge'+(u.role==='admin'?' admin':'');b.textContent=u.role;td.append(b)}
+      else td.textContent=c;
+      tr.append(td);
+    });
+    const actions=tr.lastChild;
+    const mk=(label,fn,cls)=>{
+      const b=document.createElement('button'); b.textContent=label; if(cls)b.className=cls;
+      b.onclick=async()=>{try{await fn();loadDashboard()}catch(e){alert(e.message)}};
+      actions.append(b);
+    };
+    if(u.username!==me.username){
+      mk(u.role==='admin'?'Demote':'Make admin',()=>api(`/api/admin/users/${u.username}/role`,
+        {method:'POST',body:JSON.stringify({role:u.role==='admin'?'member':'admin'})}),'ghost');
+      mk(u.disabled?'Enable':'Disable',()=>api(`/api/admin/users/${u.username}/disable`,
+        {method:'POST',body:JSON.stringify({disabled:!u.disabled})}),'ghost');
+      mk('Delete',async()=>{
+        if(!confirm('Delete @'+u.username+' permanently?'))return;
+        await api(`/api/admin/users/${u.username}/delete`,{method:'POST',body:'{}'});
+      },'danger');
+    }else actions.textContent='(you)';
+    tbody.append(tr);
+  });
+  const inv=$('adminInvites'); inv.innerHTML=invites.invites.length?'':'No invite codes yet.';
+  invites.invites.slice().reverse().forEach(i=>{
+    const row=document.createElement('div'); row.className='row';
+    const label=document.createElement('span');
+    label.textContent=`🎟️ by @${i.createdBy} · ${i.status}${i.usedBy?' by @'+i.usedBy:''}`;
+    row.append(label);
+    if(i.status==='active'){
+      const b=document.createElement('button'); b.className='ghost'; b.textContent='Revoke';
+      b.onclick=async()=>{await api('/api/admin/invites/revoke',{method:'POST',body:JSON.stringify({id:i.id})});loadDashboard()};
+      row.append(b);
+    }
+    inv.append(row);
+  });
+  const audit=$('adminAudit');
+  audit.innerHTML=overview.audit.length?'':'No admin actions yet.';
+  overview.audit.forEach(a=>{
+    const row=document.createElement('div'); row.className='row';
+    row.textContent=`@${a.actor} · ${a.action} · @${a.target} · ${new Date(a.ts).toLocaleString()}`;
+    audit.append(row);
+  });
+}
+$('adminBtn').onclick=async()=>{
+  $('dashboard').classList.remove('hidden');
+  try{await loadDashboard()}catch(e){alert(e.message);$('dashboard').classList.add('hidden')}
+};
+$('dashClose').onclick=()=>$('dashboard').classList.add('hidden');
+$('adminUserSearch').addEventListener('input',()=>loadDashboard().catch(()=>{}));
+$('dashRefresh').onclick=()=>loadDashboard().catch(e=>alert(e.message));
+$('changePassBtn').onclick=async()=>{
+  try{
+    if($('newPass').value.length<8)throw new Error('New passphrase must be at least 8 characters');
+    if($('newPass').value!==$('newPass2').value)throw new Error('New passphrases do not match');
+    const vault=JSON.parse(localStorage.getItem('vault'));
+    const oldKey=await deriveVaultKey($('curPass').value,unb64(vault.salt));
+    await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(vault.iv)},oldKey,unb64(vault.ciphertext));
+    const salt=crypto.getRandomValues(new Uint8Array(16));
+    vaultKey=await deriveVaultKey($('newPass').value,salt);
+    localStorage.setItem('vault',JSON.stringify({salt:b64(salt),iv:b64(new Uint8Array(12)),ciphertext:''}));
+    save();
+    $('curPass').value=$('newPass').value=$('newPass2').value='';
+    if(sessionSaved)await saveSession();
+    $('changePassHint').textContent='✅ Passphrase changed. Export a fresh encrypted backup from the login page after locking.';
+  }catch(e){
+    $('changePassHint').textContent='❌ '+(e.message.includes('operation-specific')?'Current passphrase is wrong':e.message);
+  }
+};
+$('broadcastBtn').onclick=async()=>{
+  const text=$('broadcastText').value.trim(); if(!text)return;
+  const targets=adminUsersCache.filter(u=>u.username!==me.username&&!u.disabled);
+  $('broadcastHint').textContent='Sending encrypted announcement to '+targets.length+' members…';
+  let sent=0;
+  for(const u of targets){
+    try{
+      contacts[u.username]??={publicKey:u.publicKey,profile:u.profile,messages:[]};
+      contacts[u.username].publicKey=u.publicKey;
+      await sendEnvelope(u.username,'message',
+        {kind:'text',id:crypto.randomUUID(),ts:Date.now(),text:'📣 Announcement: '+text});
+      sent++;
+    }catch(e){console.warn('broadcast to',u.username,e)}
+  }
+  save(); renderContacts();
+  $('broadcastText').value='';
+  $('broadcastHint').textContent='✅ Sent to '+sent+' of '+targets.length+' members.';
+};
+
+
+// Sidebar tabs: Chats / Invites
+function showSidebarView(view){
+  $('chatsView').classList.toggle('hidden',view!=='chats');
+  $('invitesView').classList.toggle('hidden',view!=='invites');
+  $('railChats').classList.toggle('active',view==='chats');
+  $('railInvites').classList.toggle('active',view==='invites');
+  if(view==='invites')loadInvites();
+}
+$('railChats').onclick=()=>{showSidebarView('chats');setBottomNav('chats')};
+$('railInvites').onclick=()=>{showSidebarView('invites');setBottomNav('invites')};
+// Compose sheet (new chat / new group)
+function openCompose(){$('composeSheet').classList.remove('hidden');setTimeout(()=>$('contactName').focus(),60)}
+function closeCompose(){$('composeSheet').classList.add('hidden')}
+$('fabNew').onclick=openCompose;
+$('composeClose').onclick=closeCompose;
+$('composeSheet').addEventListener('click',e=>{if(e.target.id==='composeSheet')closeCompose()});
+// Mobile bottom navigation
+function setBottomNav(view){
+  document.querySelectorAll('.bottomNavBtn').forEach(b=>
+    b.classList.toggle('active',b.dataset.view===view));
+}
+document.querySelectorAll('.bottomNavBtn').forEach(btn=>{
+  btn.onclick=()=>{
+    const view=btn.dataset.view;
+    if(view==='lock'){$('lock').click();return}
+    if(view==='admin'){$('adminBtn').click();setBottomNav('admin');return}
+    document.body.classList.remove('chat-open');
+    $('dashboard').classList.add('hidden');
+    setBottomNav(view);
+    showSidebarView(view==='invites'?'invites':'chats');
+    if(view==='chats'){$('chatSearch').focus({preventScroll:true});window.scrollTo(0,0)}
+    if(view==='new'){openCompose()}
+
+  };
+});
+
+async function start(){
+  await loadPrivate();
+  $('auth').classList.add('hidden'); $('app').classList.remove('hidden');
+  $('myAvatar').textContent=me.profile?.avatar||'💬';
+  $('status').textContent='@'+me.username+' · 🔒 encrypted';
+  try{const self=await api('/api/users/'+encodeURIComponent(me.username));me.role=self.role||me.role}catch{}
+  $('adminBtn').classList.toggle('hidden',me.role!=='admin');
+  $('bottomAdminBtn').classList.toggle('hidden',me.role!=='admin');
+  $('adminBadge').classList.toggle('hidden',me.role!=='admin');
+  renderContacts(); poll(); heartbeat();
+  setInterval(poll,2000); setInterval(heartbeat,10000);
+}
+const hint=localStorage.getItem('loginHint');
+if(hint)$('loginUsername').value=hint;
+$('server').value=apiBase();
+showTab(!localStorage.getItem('vault'));
+restoreSession();
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))
+  navigator.serviceWorker.register('sw.js').catch(()=>{});

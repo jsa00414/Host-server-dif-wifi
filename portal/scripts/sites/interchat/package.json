@@ -1,0 +1,17 @@
+{
+  "name": "interchat",
+  "version": "0.25.0",
+  "private": true,
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node tests/crypto.test.mjs"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0",
+    "@capacitor/android": "^6.0.0",
+    "@capacitor/ios": "^6.0.0"
+  }
+}

@@ -1,0 +1,297 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=25"></head>
+<body>
+
+<!-- LOGIN -->
+<section id="auth" class="loginPage">
+  <div class="loginTop"><div class="brand"><span class="brandIcon">🔐</span><span>ɨռȶɛʀчат</span></div><p class="tagline">Private by design. Simple by default.</p></div>
+  <div class="loginCard">
+    <div class="loginHero">
+      <h1>Message privately.</h1>
+      <p>End-to-end encrypted chats, groups, files, voice notes and calls — on web and phone.</p>
+      <ul class="features">
+        <li>🛡️ Private keys never leave your device</li>
+        <li>👥 Encrypted group chats</li>
+        <li>📞 Peer-to-peer audio &amp; video calls</li>
+        <li>⏳ Disappearing messages</li>
+      </ul>
+      <p class="small">The server relays ciphertext only. It cannot read your messages.</p>
+    </div>
+    <div class="authCard">
+      <div class="tabs" role="tablist">
+        <button id="tabSignIn" class="tab active" type="button">Sign in</button>
+        <button id="tabCreate" class="tab" type="button">Create account</button>
+      </div>
+      <p id="authError" class="error hidden" role="alert"></p>
+      <p id="authNotice" class="notice hidden"></p>
+
+      <form id="signInForm" autocomplete="on">
+        <label>Username<input id="loginUsername" autocomplete="username" placeholder="alice" required></label>
+        <label>Passphrase
+          <span class="passRow"><input id="loginPassphrase" type="password" autocomplete="current-password" required>
+          <button type="button" class="ghost togglePass" data-target="loginPassphrase">Show</button></span></label>
+        <p id="capsWarning" class="small hidden">⚠️ Caps Lock is on</p>
+        <label class="check"><input type="checkbox" id="rememberMe" checked> Stay signed in on this device (skip passphrase after reload)</label>
+        <details><summary>Advanced: server</summary>
+          <label>Server URL (leave blank for this website)<input id="server" placeholder="https://your-server.example"></label></details>
+        <button id="signInBtn" class="primary" type="submit">Sign in &amp; unlock</button>
+        <button id="forgotBtn" class="linkBtn" type="button">Forgot passphrase?</button>
+        <div id="forgotPanel" class="hidden">
+          <p class="small">There is no password reset — your passphrase decrypts your identity on this device, and the server never had it. Your options:</p>
+          <ol class="small"><li>Import your encrypted backup file below, then sign in with its passphrase.</li>
+          <li>Or create a new account with a new username. The old username cannot be reclaimed on this server without its backup.</li></ol>
+        </div>
+      </form>
+
+      <form id="createForm" class="hidden" autocomplete="on" novalidate>
+        <ol class="steps" aria-label="Signup progress">
+          <li class="stepTab active" data-step="1"><span class="stepNum">1</span> Invite</li>
+          <li class="stepArrow">➜</li>
+          <li class="stepTab" data-step="2"><span class="stepNum">2</span> Profile</li>
+          <li class="stepArrow">➜</li>
+          <li class="stepTab" data-step="3"><span class="stepNum">3</span> Passphrase</li>
+          <li class="stepArrow">➜</li>
+          <li class="stepTab" data-step="4"><span class="stepNum">4</span> Done</li>
+        </ol>
+
+        <fieldset class="signupStep" data-step="1">
+          <legend id="inviteLegend">🎟️ Enter your invite code</legend>
+          <p class="small" id="inviteIntro">ɨռȶɛʀчат is invite-only. Ask someone who already has an account for a code.</p>
+          <label>Invite code
+            <span class="passRow"><input id="inviteCode" placeholder="INTER-XXXX-XXXX" autocomplete="off" style="text-transform:uppercase">
+            <button type="button" class="ghost" id="checkInvite">Check</button></span></label>
+          <p id="inviteHint" class="small">Codes look like INTER-XXXX-XXXX and work once.</p>
+        </fieldset>
+
+        <fieldset class="signupStep hidden" data-step="2">
+          <legend>👤 Set up your profile</legend>
+          <div class="profileRow">
+            <span id="avatarPreview" class="avatarPreview">🦊</span>
+            <div class="profileFields">
+              <label>Display name <span class="small">(optional)</span><input id="displayName" placeholder="Alice" maxlength="40"></label>
+              <label>Avatar
+                <select id="avatar"><option>🦊</option><option>🐼</option><option>🦉</option><option>🐙</option><option>🚀</option><option>🌿</option><option>⚡</option><option>💬</option><option>🛠️</option></select></label>
+            </div>
+          </div>
+          <label>Username<input id="newUsername" autocomplete="username" placeholder="alice"></label>
+          <p id="usernameHint" class="small">3–32 characters: letters, numbers, _ . -</p>
+        </fieldset>
+
+        <fieldset class="signupStep hidden" data-step="3">
+          <legend>🔐 Choose a passphrase</legend>
+          <p class="small">This encrypts your identity on this device. There is no reset — a long passphrase of several words is best.</p>
+          <label>Passphrase
+            <span class="passRow"><input id="newPassphrase" type="password" autocomplete="new-password">
+            <button type="button" class="ghost togglePass" data-target="newPassphrase">Show</button></span></label>
+          <div class="strength"><div id="strengthBar"></div></div><p id="strengthText" class="small"></p>
+          <label>Confirm passphrase<input id="confirmPassphrase" type="password" autocomplete="new-password"></label>
+          <label class="check"><input type="checkbox" id="understand"> I understand: if I forget my passphrase and lose my backup, my account and history cannot be recovered.</label>
+        </fieldset>
+
+        <fieldset class="signupStep hidden" data-step="4">
+          <legend>✅ Review &amp; create</legend>
+          <div id="reviewBox" class="reviewBox"></div>
+          <p class="small">Your keys are generated on this device. The server only receives your public key and profile.</p>
+          <button id="createBtn" class="primary" type="submit">Create my account</button>
+        </fieldset>
+
+        <div class="stepNav">
+          <button type="button" id="stepBack" class="ghost hidden">← Back</button>
+          <span id="stepCount" class="small">Step 1 of 4</span>
+          <button type="button" id="stepNext">Next →</button>
+        </div>
+      </form>
+
+      <hr>
+      <div class="row wrap"><button id="exportVault" class="ghost" type="button">Export encrypted backup</button>
+        <label class="ghost fileBtn">Import backup<input id="importVault" type="file" accept="application/json" hidden></label></div>
+      <p class="small">🔒 Identity keys are generated on this device and encrypted with your passphrase.</p>
+      <p class="versionBadge">ɨռȶɛʀчат · incoming call · v25</p>
+    </div>
+  </div>
+</section>
+
+<!-- APP SHELL -->
+<section id="app" class="appShell hidden">
+  <nav class="rail" aria-label="Main">
+    <button id="railChats" class="railBtn active" title="Chats" type="button">💬</button>
+    <button id="railInvites" class="railBtn" title="Invites" type="button">🎟️</button>
+    <button class="railBtn" title="Calls start from a chat" type="button">📞</button>
+    <button id="adminBtn" class="railBtn hidden" title="Admin dashboard" type="button">🛠️</button>
+    <div class="railSpacer"></div>
+    <button id="lock" class="railBtn" title="Lock app" type="button">🔒</button>
+  </nav>
+  <aside class="sidebar">
+    <div id="chatsView" class="sideView">
+      <header class="appBar">
+        <div class="appBarBrand"><span>ɨռȶɛʀчат</span></div>
+        <div class="appBarActions">
+          <span id="adminBadge" class="adminBadge hidden">🛠️ Admin</span>
+          <span id="myAvatar" class="myAvatar" title="Your profile">💬</span>
+        </div>
+      </header>
+      <div class="meLine"><span id="status" class="profileText"></span></div>
+      <div class="sideSearch">
+        <span class="searchIcon">🔍</span>
+        <input id="chatSearch" placeholder="Search">
+      </div>
+      <div id="activeRow" class="activeRow hidden"></div>
+      <h1 class="chatsTitle">Chats</h1>
+      <div id="contacts" class="chatList"></div>
+      <button id="fabNew" class="fab" type="button" title="New chat" aria-label="New chat">✏️</button>
+    </div>
+    <div id="invitesView" class="sideView hidden">
+      <header class="sideTop">
+        <div class="appBar">
+          <div class="appBarBrand"><span class="appBarLogo">🎟️</span><span>Invites</span></div>
+          <span class="brandPill">ɨռȶɛʀчат</span>
+        </div>
+        <p class="small">ɨռȶɛʀчат is invite-only. Generate a code and send it to the person joining — each code works once and expires in 7 days.</p>
+      </header>
+      <section class="inviteCard">
+        <h2>🎟️ Invite someone</h2>
+        <p class="small">Generate a single-use code (valid 7 days) and send it to the person joining.</p>
+        <button id="makeInvite" type="button">Generate invite code</button>
+        <div id="newInvite" class="hidden">
+          <div class="row"><input id="inviteCodeOut" readonly><button id="copyInvite" type="button">Copy</button></div>
+          <p class="small">Shown once — copy it now. It works for one new account.</p>
+        </div>
+      </section>
+      <div class="chatListHead"><span>Your invite codes</span></div>
+      <div id="myInvites" class="small inviteList"></div>
+    </div>
+</aside>
+
+  <main class="chatPane">
+    <div class="chatHeader">
+      <button id="backBtn" class="iconBtn backBtn" title="Back">←</button>
+      <div class="chatHeadText">
+        <div id="chatTitle">ɨռȶɛʀчат</div>
+        <div id="chatSubtitle" class="small">Select a chat to start messaging</div>
+        <div id="typing" class="small typing"></div>
+      </div>
+      <div class="headActions">
+        <button id="connectP2P" class="iconBtn" title="Connect peer-to-peer" disabled>🔗</button>
+        <button id="audioCall" class="iconBtn" title="Audio call" disabled>📞</button>
+        <button id="videoCall" class="iconBtn" title="Video call" disabled>🎥</button>
+        <details class="menu"><summary class="iconBtn" title="More">⋮</summary>
+          <div class="menuBody">
+            <label class="small">Disappearing messages
+              <select id="disappear"><option value="0">Off</option><option value="10">10 seconds</option><option value="60">1 minute</option><option value="3600">1 hour</option></select></label>
+            <input id="search" placeholder="Search in this chat">
+            <button id="blockBtn" class="ghost hidden">Block</button>
+            <p id="p2pStatus" class="small">Relay mode: server carries ciphertext only</p>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <div id="callView" class="callView hidden" role="dialog" aria-label="Call">
+      <video id="remoteVideo" autoplay playsinline></video>
+      <div class="callShade"></div>
+      <div class="callTop">
+        <span class="callBrand">🔐 ɨռȶɛʀчат · encrypted</span>
+        <span id="callTimer" class="callTimer hidden">00:00</span>
+      </div>
+      <div id="callCenter" class="callCenter">
+        <div id="callAvatar" class="callAvatar">💬</div>
+        <div id="callName" class="callName">@username</div>
+        <div id="callStatus" class="callStatus">Calling…</div>
+      </div>
+      <video id="localVideo" autoplay playsinline muted></video>
+      <div id="incomingActions" class="callActions hidden">
+        <button id="declineCall" class="callBtn decline" type="button" title="Decline">📞<span>Decline</span></button>
+        <button id="acceptCall" class="callBtn accept" type="button" title="Accept">📞<span>Accept</span></button>
+      </div>
+      <div id="callControls" class="callControls">
+        <button id="muteBtn" class="callBtn" type="button" title="Mute">🎙️<span>Mute</span></button>
+        <button id="cameraBtn" class="callBtn" type="button" title="Camera">🎥<span>Camera</span></button>
+        <button id="flipBtn" class="callBtn" type="button" title="Flip camera">🔄<span>Flip</span></button>
+        <button id="hangup" class="callBtn hangupBtn" type="button" title="Hang up">📞<span>End</span></button>
+      </div>
+    </div>
+
+    <div id="messages" class="messages">
+      <div class="welcome">
+        <div class="welcomeIcon">🔐</div>
+        <h2>Your messages are end-to-end encrypted</h2>
+        <p>Select a chat on the left, or start a new one by username.<br>Click any message to react, reply, or delete it.</p>
+      </div>
+    </div>
+
+    <p id="replyBar" class="replyBar hidden"></p>
+    <div class="composer">
+      <label class="iconBtn fileBtn" title="Attach file">📎<input id="fileInput" type="file" hidden></label>
+      <input id="text" placeholder="Type a message" disabled>
+      <button id="record" class="iconBtn" title="Voice note" disabled>🎙️</button>
+      <button id="send" class="sendBtn" title="Send" disabled>➤</button>
+    </div>
+  </main>
+
+
+  <div id="composeSheet" class="sheetBackdrop hidden">
+    <div class="sheet" role="dialog" aria-label="New chat">
+      <div class="sheetHead"><h2>New message</h2><button id="composeClose" class="iconBtn" type="button">✕</button></div>
+      <label>Chat by username
+        <span class="row"><span class="atSign">@</span>
+        <input id="contactName" placeholder="username" autocomplete="off">
+        <button id="addContact" type="button">Chat</button></span></label>
+      <hr>
+      <h3>👥 New group</h3>
+      <input id="groupName" placeholder="Group name">
+      <div class="row"><input id="groupMembers" placeholder="Members: bob, carol"><button id="createGroup" type="button">Create</button></div>
+      <p class="small">Usernames separated by commas. The group key is encrypted for each member.</p>
+    </div>
+  </div>
+  <section id="dashboard" class="dashboard hidden" aria-label="Admin dashboard">
+    <div class="dashHeader">
+      <div><h2>🛠️ Admin dashboard</h2><p class="small">ɨռȶɛʀчат server overview. Message contents stay end-to-end encrypted — admins see accounts and metadata only, never message text.</p></div>
+      <div class="row"><button id="dashRefresh" class="ghost" type="button">↻ Refresh</button>
+      <button id="dashClose" type="button">← Back to chats</button></div>
+    </div>
+    <div id="statCards" class="statCards"></div>
+    <div class="dashGrid">
+      <div class="dashCard wide">
+        <h3>👥 Users by username</h3>
+        <input id="adminUserSearch" placeholder="Search @username…" autocomplete="off">
+        <div class="tableWrap"><table class="dashTable"><thead><tr>
+          <th>Username</th><th>Role</th><th>Status</th><th>Invited by</th><th>Joined</th><th>Actions</th>
+        </tr></thead><tbody id="adminUsers"></tbody></table></div>
+      </div>
+      <div class="dashCard">
+        <h3>📣 Broadcast announcement</h3>
+        <p class="small">Sent as an encrypted message to every member.</p>
+        <textarea id="broadcastText" rows="4" placeholder="Announcement for everyone…"></textarea>
+        <button id="broadcastBtn" type="button">Send to all members</button>
+        <p id="broadcastHint" class="small"></p>
+      </div>
+      <div class="dashCard">
+        <h3>🎟️ All invite codes</h3>
+        <div id="adminInvites" class="small dashList"></div>
+      </div>
+      <div class="dashCard">
+        <h3>🔐 Change my passphrase</h3>
+        <p class="small">Do this right after first sign-in with the starting admin account.</p>
+        <label>Current passphrase<input id="curPass" type="password" autocomplete="current-password"></label>
+        <label>New passphrase<input id="newPass" type="password" autocomplete="new-password"></label>
+        <label>Confirm new passphrase<input id="newPass2" type="password" autocomplete="new-password"></label>
+        <button id="changePassBtn" type="button">Change passphrase</button>
+        <p id="changePassHint" class="small"></p>
+      </div>
+      <div class="dashCard wide">
+        <h3>🧾 Recent admin activity</h3>
+        <div id="adminAudit" class="small dashList"></div>
+      </div>
+    </div>
+  </section>
+
+  <nav id="bottomNav" class="bottomNav" aria-label="Mobile navigation">
+    <button type="button" class="bottomNavBtn active" data-view="chats"><span>💬</span>Chats</button>
+    <button type="button" class="bottomNavBtn" data-view="new"><span>✏️</span>New</button>
+    <button type="button" class="bottomNavBtn" data-view="invites"><span>🎟️</span>Invites</button>
+    <button type="button" id="bottomAdminBtn" class="bottomNavBtn hidden" data-view="admin"><span>🛠️</span>Admin</button>
+    <button type="button" class="bottomNavBtn" data-view="lock"><span>🔒</span>Lock</button>
+  </nav>
+</section>
+
+<script src="app.js?v=25"></script></body></html>
