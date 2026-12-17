@@ -311,29 +311,26 @@ details summary{cursor:pointer;color:var(--muted);padding:7px 0;font-size:.9rem;
 /* Invites on its own tab */
 .sideView{display:flex;flex-direction:column;gap:14px;min-height:0}
 .actionGrid{grid-template-columns:1fr}
-#invitesView{gap:14px;background:#101522;color:#f4f7ff;margin:0 -18px;padding-left:18px;padding-right:18px}
-.inviteStudioHead{padding-top:calc(18px + env(safe-area-inset-top))}
-.inviteStudioHead p{color:#9db0ff;font-size:.78rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
-.inviteStudioHead h1{font-size:2rem;letter-spacing:-.04em;margin:6px 0}
-.inviteStudioHead span{color:#b7c0d4}
-.inviteStage{background:#1a2233;border:1px solid rgba(255,255,255,.08);border-radius:24px;padding:16px}
-.inviteStage>button{width:100%;border-radius:16px;background:#f4f7ff;color:#14181f}
-.inviteCodePanel{margin-top:14px;padding-top:14px;border-top:1px solid rgba(255,255,255,.08)}
-.inviteShareLabel{font-size:.75rem;font-weight:700;color:#9aa6bd}
-.inviteCodeText{font-size:1.55rem;font-weight:800;letter-spacing:.04em;margin:8px 0 12px;word-break:break-all}
+#invitesView{gap:12px;background:#fff}
+.inviteIntro h1{font-size:1.7rem;letter-spacing:-.03em}
+.inviteIntro p{color:var(--muted);margin-top:6px;line-height:1.45}
+.inviteStage{background:var(--surface2);border:1px solid var(--line);border-radius:20px;padding:14px}
+.inviteStage>button{width:100%;border-radius:14px}
+.inviteCodePanel{margin-top:12px;padding:14px;border-radius:16px;background:#fff;border:1px solid var(--line)}
+.inviteShareLabel{font-size:.75rem;font-weight:700;color:var(--muted)}
+.inviteCodeText{font-size:1.4rem;font-weight:800;letter-spacing:.03em;margin:6px 0 12px;word-break:break-all}
 .inviteShareActions{display:flex;gap:8px}
 .inviteShareActions button{flex:1;border-radius:12px;padding:10px 12px}
-.inviteShareActions .ghost,.inviteRow button{background:rgba(255,255,255,.08);color:#f4f7ff;border-color:rgba(255,255,255,.12)}
 .inviteHistory{padding:4px 0 16px;overflow:auto}
-.inviteGroup h2{font-size:.78rem;color:#9aa6bd;font-weight:700;padding:8px 2px}
-.inviteRow{display:flex;align-items:center;gap:10px;padding:12px;border-radius:16px;background:#1a2233;margin-bottom:8px}
-.inviteRow strong{display:block;font-size:1rem;color:#f4f7ff}
-.inviteRow span{display:block;color:#9aa6bd;font-size:.86rem;margin-top:2px}
-.inviteRow .inviteBadge{margin-left:auto;font-size:.75rem;font-weight:700;color:#d5dcf0;text-transform:capitalize}
-.inviteBadge.active{color:#7ddea3}
-.inviteBadge.used{color:#9db0ff}
+.inviteGroup h2{font-size:.82rem;color:var(--muted);font-weight:700;padding:10px 4px 6px}
+.inviteRow{display:flex;align-items:center;gap:10px;padding:12px;border-radius:16px;background:var(--surface2);margin-bottom:8px}
+.inviteRow strong{display:block;font-size:1rem}
+.inviteRow span{display:block;color:var(--muted);font-size:.86rem;margin-top:2px}
+.inviteRow .inviteBadge{margin-left:auto;font-size:.75rem;font-weight:700;color:var(--muted);text-transform:capitalize}
+.inviteBadge.active{color:#067647}
+.inviteBadge.used{color:#1d4ed8}
 .inviteRow button{width:auto;padding:7px 11px;font-size:.78rem;border-radius:99px}
-.inviteEmpty{color:#9aa6bd;padding:8px 2px}
+.inviteEmpty{color:var(--muted);padding:8px 2px}
 
 /* New header design: gradient hero */
 .heroHeader{
