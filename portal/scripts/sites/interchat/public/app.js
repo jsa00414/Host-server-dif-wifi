@@ -1110,23 +1110,55 @@ $('record').onclick=async()=>{
     recorder.start(); setIcon($('record'),'stop');
   }catch(e){alert(e.message)}
 };
+function inviteDate(ts){
+  return ts?new Date(ts).toLocaleDateString([], {month:'short',day:'numeric'}):'';
+}
 async function loadInvites(){
   try{
     const {invites}=await api('/api/invites');
-    const box=$('myInvites'); box.innerHTML=invites.length?'':'No invite codes yet.';
-    invites.slice().reverse().forEach(i=>{
-      const row=document.createElement('div'); row.className='row';
-      const label=document.createElement('span');
-      label.textContent=i.status==='used'?`✅ Used by @${i.usedBy}`
-        :i.status==='active'?`🎟️ Active · expires ${new Date(i.expiresAt).toLocaleDateString()}`
-        :`• ${i.status}`;
-      row.append(label);
-      if(i.status==='active'){
-        const b=document.createElement('button'); b.className='ghost'; b.textContent='Revoke';
-        b.onclick=async()=>{await api('/api/invites/revoke',{method:'POST',body:JSON.stringify({id:i.id})});loadInvites()};
-        row.append(b);
-      }
-      box.append(row);
+    const box=$('myInvites'); box.innerHTML='';
+    if(!invites.length){
+      box.innerHTML='<p class="inviteEmpty">No invite codes yet. Create one to add someone.</p>';
+      return;
+    }
+    const groups=[
+      ['Active', invites.filter(i=>i.status==='active')],
+      ['Used', invites.filter(i=>i.status==='used')],
+      ['Closed', invites.filter(i=>i.status==='expired'||i.status==='revoked')],
+    ];
+    groups.forEach(([title, items])=>{
+      if(!items.length) return;
+      const section=document.createElement('section'); section.className='inviteGroup';
+      const head=document.createElement('h2'); head.textContent=title;
+      section.append(head);
+      items.slice().reverse().forEach(i=>{
+        const row=document.createElement('div'); row.className='inviteRow';
+        const text=document.createElement('div');
+        const titleEl=document.createElement('strong');
+        const meta=document.createElement('span');
+        if(i.status==='used'){
+          titleEl.textContent='@'+(i.usedBy||'someone');
+          meta.textContent='Joined with your invite';
+        }else if(i.status==='active'){
+          titleEl.textContent='Ready to share';
+          meta.textContent='Expires '+inviteDate(i.expiresAt);
+        }else{
+          titleEl.textContent=i.status==='revoked'?'Revoked':'Expired';
+          meta.textContent=i.expiresAt?'Was valid until '+inviteDate(i.expiresAt):'No longer usable';
+        }
+        text.append(titleEl, meta);
+        const badge=document.createElement('span');
+        badge.className='inviteBadge '+i.status;
+        badge.textContent=i.status;
+        row.append(text, badge);
+        if(i.status==='active'){
+          const b=document.createElement('button'); b.className='ghost'; b.type='button'; b.textContent='Revoke';
+          b.onclick=async()=>{await api('/api/invites/revoke',{method:'POST',body:JSON.stringify({id:i.id})});loadInvites()};
+          row.append(b);
+        }
+        section.append(row);
+      });
+      box.append(section);
     });
   }catch{}
 }
@@ -1134,13 +1166,29 @@ $('makeInvite').onclick=async()=>{
   try{
     const r=await api('/api/invites',{method:'POST',body:'{}'});
     $('newInvite').classList.remove('hidden');
-    $('inviteCodeOut').value=r.code;
+    $('inviteCodeOut').textContent=r.code;
+    $('copyInvite').textContent='Copy code';
     loadInvites();
   }catch(e){alert(e.message)}
 };
-$('copyInvite').onclick=async()=>{
-  try{await navigator.clipboard.writeText($('inviteCodeOut').value);$('copyInvite').textContent='Copied ✓'}
-  catch{$('inviteCodeOut').select();document.execCommand('copy')}
+async function copyInviteCode(){
+  const code=$('inviteCodeOut').textContent.trim();
+  if(!code)return;
+  try{await navigator.clipboard.writeText(code);$('copyInvite').textContent='Copied'}
+  catch{
+    const tmp=document.createElement('textarea'); tmp.value=code; document.body.append(tmp); tmp.select(); document.execCommand('copy'); tmp.remove();
+    $('copyInvite').textContent='Copied';
+  }
+}
+$('copyInvite').onclick=copyInviteCode;
+$('shareInvite').onclick=async()=>{
+  const code=$('inviteCodeOut').textContent.trim();
+  if(!code)return;
+  if(navigator.share){
+    try{await navigator.share({title:'Interchat invite', text:'Join me on Interchat with invite code '+code}); return}
+    catch{}
+  }
+  copyInviteCode();
 };
 
 // ---- Admin dashboard ----
