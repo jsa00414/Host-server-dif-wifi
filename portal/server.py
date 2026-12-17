@@ -5101,6 +5101,14 @@ def _normalize_hookup_rule(rule: dict) -> dict:
         out["target_host"] = GRAFANA_HOST
         out["target_port"] = int(out.get("target_port") or GRAFANA_PORT)
         out["name"] = str(out.get("name") or "grafana").strip() or "grafana"
+    elif domain == (SMS_PUBLIC_HOST or "sms.vpstruelord.com").strip().lower():
+        out["target_host"] = str(out.get("target_host") or DOCKER_HOST_GW)
+        out["target_port"] = int(out.get("target_port") or 5002)
+        out["name"] = str(out.get("name") or "sms-gateway-console").strip() or "sms-gateway-console"
+        # Phone Gateway PWA is public; portal login still gates /api/sms/*.
+        out["external"] = False
+        out["vpn_only"] = False
+        out["circle_only"] = False
     # Circle-only is stricter than VPN-only; keep both flags consistent.
     if _as_bool(out.get("circle_only", False)):
         out["circle_only"] = True
@@ -5341,6 +5349,42 @@ def ensure_keys_hookup(rules: list[dict]) -> list[dict]:
     return out
 
 
+def ensure_sms_hookup(rules: list[dict]) -> list[dict]:
+    """Guarantee sms.vpstruelord.com → port-forward-ui (:5002)."""
+    domain = (SMS_PUBLIC_HOST or "sms.vpstruelord.com").strip().lower()
+    out = list(rules or [])
+    for i, r in enumerate(out):
+        if str(r.get("domain") or "").strip().lower() == domain:
+            out[i] = _normalize_hookup_rule(
+                {
+                    **r,
+                    "enabled": True,
+                    "domain": domain,
+                    "target_host": r.get("target_host") or DOCKER_HOST_GW,
+                    "target_port": int(r.get("target_port") or 5002),
+                    "name": "sms-gateway-console",
+                    "external": False,
+                    "vpn_only": False,
+                    "circle_only": False,
+                }
+            )
+            return out
+    out.append(
+        _normalize_hookup_rule(
+            {
+                "enabled": True,
+                "domain": domain,
+                "target_host": DOCKER_HOST_GW,
+                "target_port": 5002,
+                "name": "sms-gateway-console",
+                "external": False,
+                "vpn_only": False,
+            }
+        )
+    )
+    return out
+
+
 def ensure_portal_hookup(rules: list[dict]) -> list[dict]:
     """Guarantee portal.vpstruelord.com → port-forward-ui (:5002)."""
     domain = (PORTAL_HOST or "portal.vpstruelord.com").strip().lower()
@@ -5388,9 +5432,11 @@ def ensure_managed_hookups(rules: list[dict]) -> list[dict]:
         and str(r.get("name") or "").strip().lower() != "windows-rdp"
     ]
     return retire_network_hookup(
-        ensure_keys_hookup(
-            ensure_portal_hookup(
-                ensure_grafana_hookup(ensure_plex_hookup(ensure_proxmox_hookup(out)))
+        ensure_sms_hookup(
+            ensure_keys_hookup(
+                ensure_portal_hookup(
+                    ensure_grafana_hookup(ensure_plex_hookup(ensure_proxmox_hookup(out)))
+                )
             )
         )
     )
@@ -6191,6 +6237,38 @@ def _network_hookup_site_lines(rule: dict) -> list[str]:
     ]
 
 
+def _sms_hookup_site_lines(rule: dict) -> list[str]:
+    """Public Phone Gateway host (sms.*) — login is enforced by the portal app."""
+    public = (SMS_PUBLIC_HOST or "sms.vpstruelord.com").strip().lower()
+    upstream = f"{rule.get('target_host') or DOCKER_HOST_GW}:{int(rule.get('target_port') or 5002)}"
+    lines = [
+        f"{public} {{",
+        "\tencode gzip",
+    ]
+    lines.extend(_caddy_denied_wan_lines("\t"))
+    lines.extend(
+        [
+            f"\treverse_proxy {upstream} {{",
+            "\t\theader_up Host {host}",
+            "\t\theader_up X-Forwarded-Host {host}",
+            "\t\theader_up X-Forwarded-Proto {scheme}",
+            "\t\theader_up X-Forwarded-For {remote_host}",
+            "\t\theader_up X-Real-IP {remote_host}",
+            "\t}",
+            "\theader {",
+            '\t\tStrict-Transport-Security "max-age=31536000; includeSubDomains; preload"',
+            "\t\tX-Content-Type-Options nosniff",
+            "\t\tReferrer-Policy strict-origin-when-cross-origin",
+            '\t\tContent-Security-Policy "frame-ancestors \'none\'"',
+            '\t\tAlt-Svc "clear"',
+            "\t}",
+            "}",
+            "",
+        ]
+    )
+    return lines
+
+
 def _keys_hookup_site_lines(rule: dict) -> list[str]:
     """Public Authenticator host (keys.*) — reachable from home WiFi too.
 
@@ -6273,6 +6351,9 @@ def serialize_hookups_caddy(rules: list[dict]) -> str:
             continue
         if domain == GRAFANA_PUBLIC_HOST.lower():
             lines.extend(_grafana_hookup_site_lines(r))
+            continue
+        if domain == (SMS_PUBLIC_HOST or "sms.vpstruelord.com").strip().lower():
+            lines.extend(_sms_hookup_site_lines(r))
             continue
         lines.append(f"{domain} {{")
         # Portal proxies multi-GB NAS media under /nas-files/rpc/* — skip gzip
@@ -6460,6 +6541,60 @@ def upsert_caddy_hookups_block(caddy_text: str, block: str) -> str:
         end = end + len(HOOKUPS_END)
         return caddy_text[:begin].rstrip() + "\n\n" + block + "\n" + caddy_text[end:].lstrip("\n")
     return caddy_text.rstrip() + "\n\n" + block + "\n"
+
+
+def _strip_caddy_site_labels(caddy_text: str, domains: set[str]) -> str:
+    """Remove top-level `domain { ... }` blocks whose labels are in domains."""
+    if not caddy_text or not domains:
+        return caddy_text
+    wanted = {d.strip().lower() for d in domains if d and d.strip()}
+    site_re = re.compile(
+        r"(?m)^(?P<label>[A-Za-z0-9][A-Za-z0-9._*, -]*?)\s*\{\s*$"
+    )
+    lines = caddy_text.splitlines(keepends=True)
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        raw = lines[i]
+        m = site_re.match(raw.rstrip("\n"))
+        if not m:
+            out.append(raw)
+            i += 1
+            continue
+        labels = [p.strip().lower() for p in m.group("label").split(",") if p.strip()]
+        depth = raw.count("{") - raw.count("}")
+        j = i + 1
+        while j < len(lines) and depth > 0:
+            depth += lines[j].count("{") - lines[j].count("}")
+            j += 1
+        if labels and all(label in wanted for label in labels):
+            # Drop a trailing blank line left behind when the block is removed.
+            if out and out[-1].strip() == "":
+                out.pop()
+            i = j
+            continue
+        out.extend(lines[i:j])
+        i = j
+    return "".join(out)
+
+
+def strip_caddy_sites_outside_hookups(caddy_text: str, domains: set[str]) -> str:
+    """Drop leftover hand-written site blocks for domains now managed as hookups.
+
+    upsert only rewrites the PORT-FORWARD-HOOKUPS region. A hostname that used
+    to live below that block (sms.vpstruelord.com) would otherwise appear twice
+    and Caddy would fail with 'ambiguous site definition'.
+    """
+    begin = caddy_text.find(HOOKUPS_BEGIN)
+    end = caddy_text.find(HOOKUPS_END)
+    if begin != -1 and end != -1 and end > begin:
+        hook_end = end + len(HOOKUPS_END)
+        return (
+            _strip_caddy_site_labels(caddy_text[:begin], domains)
+            + caddy_text[begin:hook_end]
+            + _strip_caddy_site_labels(caddy_text[hook_end:], domains)
+        )
+    return _strip_caddy_site_labels(caddy_text, domains)
 
 
 def merge_hookup_lists(managed: list[dict], existing: list[dict]) -> list[dict]:
@@ -6963,6 +7098,12 @@ def write_hookups_state(rules: list[dict]) -> dict:
     original = CADDYFILE_PATH.read_text(encoding="utf-8")
     new_block = serialize_hookups_caddy(managed)
     updated = upsert_caddy_hookups_block(original, new_block)
+    managed_domains = {
+        str(r.get("domain") or "").strip().lower()
+        for r in managed
+        if str(r.get("domain") or "").strip()
+    }
+    updated = strip_caddy_sites_outside_hookups(updated, managed_domains)
     block_changed = original != updated
     _write_text_inplace(CADDYFILE_PATH, updated)
     validate = subprocess.run(
