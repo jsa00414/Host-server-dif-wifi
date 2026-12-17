@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=55">
+<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=56">
 <script>
 try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boot-pending')}catch(e){}
 </script></head>
@@ -238,6 +238,15 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
             <p id="settingsRole" class="small">Member</p>
           </div>
         </div>
+        <h2>Profile</h2>
+        <p class="small">Your username stays the same. You can change your display name and avatar.</p>
+        <label>Username<input id="settingsUsername" readonly></label>
+        <label>Display name<input id="settingsDisplayName" maxlength="40" autocomplete="nickname"></label>
+        <label>Avatar
+          <select id="settingsAvatarPick"><option>🦊</option><option>🐼</option><option>🦉</option><option>🐙</option><option>🚀</option><option>🌿</option><option>⚡</option><option>💬</option><option>🛠️</option></select>
+        </label>
+        <button id="saveProfileBtn" type="button">Save profile</button>
+        <p id="profileHint" class="small"></p>
       </section>
       <section class="settingsCard">
         <h2>Passphrase</h2>
@@ -423,4 +432,4 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
   </div>
 </section>
 
-<script src="app.js?v=55"></script></body></html>
+<script src="app.js?v=56"></script></body></html>

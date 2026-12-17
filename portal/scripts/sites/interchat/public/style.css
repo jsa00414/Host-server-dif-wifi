@@ -352,6 +352,8 @@ body.dash-open .chatPane{display:none}
 .settingsCard button{width:100%;border-radius:12px}
 .settingsProfile{display:flex;align-items:center;gap:12px}
 .settingsProfile strong{display:block}
+.settingsCard label{margin-top:4px}
+#settingsUsername{color:var(--muted);background:#eef1f6}
 .inviteIntro h1{font-size:1.7rem;letter-spacing:-.03em}
 .inviteIntro p{color:var(--muted);margin-top:6px;line-height:1.45}
 .inviteStage{background:var(--surface2);border:1px solid var(--line);border-radius:20px;padding:14px}

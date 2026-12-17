@@ -145,7 +145,7 @@ http.createServer(async(req,res)=>{
           return json(res,403,{error:'A valid invite code from an existing member is required to sign up'});
       }
       const newToken=token||crypto.randomBytes(32).toString('hex');
-      const cleanProfile={displayName:String(profile?.displayName||name).slice(0,40),avatar:String(profile?.avatar||'💬').slice(0,4)};
+      const cleanProfile=existing?.profile||{displayName:String(profile?.displayName||name).slice(0,40),avatar:String(profile?.avatar||'💬').slice(0,4)};
       if(existing?.disabled) return json(res,403,{error:'This account has been disabled by an admin'});
       const isFirstAccount=!existing&&Object.keys(db.users).length===0;
       const role=existing?.role||(isFirstAccount||name===ADMIN_USERNAME?'admin':'member');
@@ -162,6 +162,16 @@ http.createServer(async(req,res)=>{
       return json(res,200,{username:name,publicKey:u.publicKey,profile:u.profile||{displayName:name,avatar:'💬'},role:u.role||'member',online:Date.now()-(u.lastSeen||0)<20000,lastSeen:u.lastSeen||null,...(viewer===name&&u.invitedBy?{invitedBy:u.invitedBy}:{})});
     }
     const me=auth(req);
+    if(url.pathname==='/api/profile'&&req.method==='POST'){
+      if(!me) return json(res,401,{error:'Not signed in'});
+      const {profile}=await body(req);
+      const current=db.users[me].profile||{displayName:me,avatar:'💬'};
+      const displayName=String(profile?.displayName||current.displayName||me).trim().slice(0,40)||me;
+      const avatar=String(profile?.avatar||current.avatar||'💬').slice(0,4);
+      db.users[me].profile={displayName,avatar};
+      save();
+      return json(res,200,{profile:db.users[me].profile});
+    }
     if(url.pathname==='/api/invites/validate'&&req.method==='POST'){
       const {code}=await body(req);
       const invite=findInvite(code);

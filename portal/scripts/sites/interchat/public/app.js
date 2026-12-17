@@ -1502,12 +1502,34 @@ function showSidebarView(view){
   if(view==='settings') fillSettings();
   syncFab();
 }
+function applyProfile(profile){
+  me.profile={displayName:profile?.displayName||me.username,avatar:profile?.avatar||'💬'};
+  $('myAvatar').textContent=me.profile.avatar;
+  $('settingsAvatar').textContent=me.profile.avatar;
+  $('settingsName').textContent=me.profile.displayName&&me.profile.displayName!==me.username?me.profile.displayName:'@'+me.username;
+  save();
+}
 function fillSettings(){
   $('settingsAvatar').textContent=me.profile?.avatar||'💬';
-  $('settingsName').textContent='@'+me.username;
+  $('settingsName').textContent=me.profile?.displayName&&me.profile.displayName!==me.username?me.profile.displayName:'@'+me.username;
   $('settingsRole').textContent=me.role==='admin'?'Admin':'Member';
+  $('settingsUsername').value='@'+me.username;
+  $('settingsDisplayName').value=me.profile?.displayName||'';
+  $('settingsAvatarPick').value=me.profile?.avatar||'💬';
   $('settingsAdmin').classList.toggle('hidden',me.role!=='admin');
 }
+$('settingsAvatarPick').onchange=()=>{$('settingsAvatar').textContent=$('settingsAvatarPick').value};
+$('saveProfileBtn').onclick=async()=>{
+  const hint=$('profileHint');
+  try{
+    const displayName=$('settingsDisplayName').value.trim()||me.username;
+    const avatar=$('settingsAvatarPick').value;
+    const r=await api('/api/profile',{method:'POST',body:JSON.stringify({profile:{displayName,avatar}})});
+    applyProfile(r.profile);
+    fillSettings();
+    hint.textContent='Profile saved.';
+  }catch(e){hint.textContent=e.message}
+};
 $('railChats').onclick=()=>{showSidebarView('chats');setBottomNav('chats')};
 $('railContacts').onclick=()=>{showSidebarView('contacts');setBottomNav('contacts')};
 $('railInvites').onclick=()=>{showSidebarView('invites');setBottomNav('invites')};
@@ -1566,7 +1588,11 @@ async function start(){
   $('auth').classList.add('hidden'); $('app').classList.remove('hidden');
   $('myAvatar').textContent=me.profile?.avatar||'💬';
   $('status').textContent='@'+me.username+' · encrypted';
-  try{const self=await api('/api/users/'+encodeURIComponent(me.username));me.role=self.role||me.role}catch{}
+  try{
+    const self=await api('/api/users/'+encodeURIComponent(me.username));
+    me.role=self.role||me.role;
+    if(self.profile) applyProfile(self.profile);
+  }catch{}
   $('adminBtn').classList.toggle('hidden',me.role!=='admin');
   $('bottomAdminBtn').classList.toggle('hidden',me.role!=='admin');
   $('adminBadge').classList.toggle('hidden',me.role!=='admin');
