@@ -276,25 +276,41 @@ function renderContactBook(){
   const names=Object.keys(contacts).filter(n=>!q||n.includes(q)||(contacts[n].profile?.displayName||'').toLowerCase().includes(q))
     .sort((a,b)=>chatTitle('contact',a).localeCompare(chatTitle('contact',b),undefined,{sensitivity:'base'}));
   box.innerHTML='';
-  names.forEach(name=>{
-    const c=contacts[name];
-    const b=document.createElement('button');
-    b.type='button';
-    b.className='contact';
-    b.innerHTML=`<span class="avatar">${c.profile?.avatar||'💬'}${c.online?'<span class="dot"></span>':''}</span>
-      <span class="grow"><div class="name"></div><div class="preview"></div></span>`;
-    b.querySelector('.name').textContent=chatTitle('contact',name)+(blocked.has(name)?' 🚫':'');
-    const preview=b.querySelector('.preview');
-    preview.textContent=c.online?'Online':'@'+name;
-    if(c.online)preview.classList.add('online');
-    b.onclick=()=>select({kind:'contact',id:name});
-    b.oncontextmenu=e=>{e.preventDefault(); openChatActions('contact',name)};
-    box.append(b);
-  });
-  $('contactsCount').textContent=names.length?String(names.length):'';
+  const addSection=(title,group)=>{
+    if(!group.length)return;
+    const section=document.createElement('section'); section.className='contactGroup';
+    const head=document.createElement('div'); head.className='contactGroupHead';
+    head.innerHTML='<h2></h2><span></span>';
+    head.querySelector('h2').textContent=title;
+    head.querySelector('span').textContent=String(group.length);
+    section.append(head);
+    group.forEach(name=>{
+      const c=contacts[name];
+      const b=document.createElement('button');
+      b.type='button';
+      b.className='contactCard';
+      b.innerHTML=`<span class="avatar">${c.profile?.avatar||'💬'}${c.online?'<span class="dot"></span>':''}</span>
+        <span class="grow"><div class="name"></div><div class="handle"></div></span>
+        <span class="contactState"></span>
+        <span class="contactMsg" aria-hidden="true"><svg class="icon"><use href="#i-chat"></use></svg></span>`;
+      b.querySelector('.name').textContent=chatTitle('contact',name)+(blocked.has(name)?' 🚫':'');
+      b.querySelector('.handle').textContent='@'+name;
+      const state=b.querySelector('.contactState');
+      state.textContent=c.online?'Online':'Offline';
+      if(c.online)state.classList.add('online');
+      b.onclick=()=>select({kind:'contact',id:name});
+      b.oncontextmenu=e=>{e.preventDefault(); openChatActions('contact',name)};
+      section.append(b);
+    });
+    box.append(section);
+  };
+  addSection('Online', names.filter(n=>contacts[n].online));
+  addSection('Offline', names.filter(n=>!contacts[n].online));
+  const total=Object.keys(contacts).length;
+  $('contactsCount').textContent=total?total+(total===1?' person':' people'):'';
   if(!names.length)box.innerHTML=q
     ?'<div class="chatEmpty"><strong>No matches</strong><p>Try a different name or username.</p></div>'
-    :'<div class="chatEmpty"><strong>No contacts yet</strong><p>Add someone by username to keep them here.</p></div>';
+    :'<div class="chatEmpty"><strong>No contacts yet</strong><p>Add someone by username, or invite them. People who join with your invite appear here.</p></div>';
 }
 function renderChatHeader(){
   const avatar=$('chatAvatar');

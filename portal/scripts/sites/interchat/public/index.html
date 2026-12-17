@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=51">
+<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=52">
 <script>
 try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boot-pending')}catch(e){}
 </script></head>
@@ -180,21 +180,27 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
       <button id="fabNew" class="fab" type="button" title="New chat" aria-label="New chat"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></button>
     </div>
     <div id="contactsView" class="sideView hidden">
-      <header class="appBar">
-        <div class="appBarBrand"><span>Contacts</span></div>
-        <span id="contactsCount" class="chatsCount"></span>
+      <header class="appBar contactsBar">
+        <div>
+          <div class="appBarBrand"><span>Contacts</span></div>
+          <p class="contactsLead">People you can message privately.</p>
+        </div>
+        <span id="contactsCount" class="contactsCount"></span>
       </header>
       <div class="sideSearch">
         <span class="searchIcon"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg></span>
         <input id="contactSearch" placeholder="Search contacts">
       </div>
-      <form id="addContactForm" class="addContactForm">
-        <span class="atSign">@</span>
-        <input id="contactBookName" placeholder="username" autocomplete="off">
-        <button id="contactBookAdd" type="submit">Add</button>
-      </form>
-      <p id="contactBookHint" class="small contactBookHint"></p>
-      <div id="contactBook" class="chatList"></div>
+      <section class="contactAddCard">
+        <h2>Add a contact</h2>
+        <form id="addContactForm" class="addContactForm">
+          <span class="atSign">@</span>
+          <input id="contactBookName" placeholder="username" autocomplete="off">
+          <button id="contactBookAdd" type="submit">Add</button>
+        </form>
+        <p id="contactBookHint" class="small contactBookHint"></p>
+      </section>
+      <div id="contactBook" class="contactBook"></div>
     </div>
     <div id="invitesView" class="sideView hidden">
       <header class="appBar">
@@ -402,4 +408,4 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
   </div>
 </section>
 
-<script src="app.js?v=51"></script></body></html>
+<script src="app.js?v=52"></script></body></html>

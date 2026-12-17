@@ -315,13 +315,38 @@ body.dash-open .chatPane{display:none}
 .actionGrid{grid-template-columns:1fr}
 #invitesView,#settingsView,#contactsView{gap:12px;background:#fff}
 #settingsView{padding:0 18px 110px;overflow:auto}
-#contactsView{display:flex;flex-direction:column;min-height:0}
+#contactsView{display:flex;flex-direction:column;min-height:0;background:#fff}
 #contactsView.hidden{display:none}
-.addContactForm{display:flex;align-items:center;gap:8px;padding:0 16px}
-.addContactForm input{flex:1;border-radius:99px;background:var(--surface2);border-color:transparent}
+.contactsBar{align-items:flex-start;padding-bottom:4px}
+.contactsLead{margin-top:3px;color:var(--muted);font-size:.86rem;font-weight:500}
+.contactsCount{margin-top:8px;color:var(--muted);font-size:.78rem;font-weight:700;white-space:nowrap}
+.contactAddCard{margin:0 16px 8px;padding:14px;border:1px solid var(--line);border-radius:18px;background:var(--surface2)}
+.contactAddCard h2{font-size:.92rem;margin-bottom:10px}
+.addContactForm{display:flex;align-items:center;gap:8px;padding:0}
+.addContactForm .atSign{color:var(--text);font-weight:800;padding:0 2px 0 4px}
+.addContactForm input{flex:1;border-radius:99px;background:#fff;border-color:transparent}
 .addContactForm button{border-radius:99px;padding:10px 16px;flex:none}
-.contactBookHint{padding:0 18px;min-height:1.2em}
+.contactBookHint{padding:8px 2px 0;min-height:0}
 .contactBookHint:empty{display:none}
+.contactBook{flex:1;min-height:0;overflow-y:auto;padding:4px 10px 110px}
+.contactGroup{margin-bottom:10px}
+.contactGroupHead{display:flex;align-items:center;justify-content:space-between;padding:8px 8px 4px}
+.contactGroupHead h2{font-size:.78rem;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.contactGroupHead span{color:var(--faint);font-size:.76rem;font-weight:700}
+.contactCard{width:100%;display:flex;align-items:center;gap:12px;background:#fff;color:var(--text);
+  text-align:left;padding:10px;border-radius:16px;border:1px solid transparent}
+.contactCard:hover{background:var(--hover);filter:none}
+.contactCard .avatar{width:48px;height:48px;border-radius:50%;font-size:24px;flex:none;position:relative;
+  display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#eef0ff,#e6f7ff)}
+.contactCard .avatar .dot{position:absolute;right:0;bottom:0;width:13px;height:13px;border-radius:50%;background:#22c55e;border:2.5px solid #fff}
+.contactCard .grow{flex:1;min-width:0}
+.contactCard .name{font-weight:700;font-size:.98rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.contactCard .handle{color:var(--muted);font-size:.8rem;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.contactState{color:var(--faint);font-size:.74rem;font-weight:700;flex:none}
+.contactState.online{color:#15803d}
+.contactMsg{width:36px;height:36px;border-radius:50%;background:var(--surface2);color:var(--brand2);
+  display:flex;align-items:center;justify-content:center;flex:none}
+.contactMsg .icon{width:18px;height:18px}
 .settingsCard{background:var(--surface2);border:1px solid var(--line);border-radius:18px;padding:14px;display:grid;gap:8px}
 .settingsCard h2{font-size:1rem}
 .settingsCard button{width:100%;border-radius:12px}
@@ -448,7 +473,7 @@ html,body{height:100%}
 #chatsView.hidden,#contactsView.hidden{display:none}
 .chatList{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
 #invitesView,#contactsView{overflow-y:auto;-webkit-overflow-scrolling:touch}
-#contactsView .chatList{flex:1}
+#contactsView .contactBook{flex:1}
 .chatPane{height:100dvh;min-height:0}
 .messages{min-height:0;-webkit-overflow-scrolling:touch}
 @media(max-width:820px){
