@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=30">
+<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=31">
 <script>
 try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boot-pending')}catch(e){}
 </script></head>
@@ -295,12 +295,24 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
       </div>
     </div>
     <div id="callControls" class="callControls">
-      <button id="muteBtn" class="callBtn" type="button" title="Mute">🎙️<span>Mute</span></button>
-      <button id="cameraBtn" class="callBtn" type="button" title="Camera">🎥<span>Camera</span></button>
-      <button id="flipBtn" class="callBtn" type="button" title="Flip camera">🔄<span>Flip</span></button>
-      <button id="hangup" class="callBtn hangupBtn" type="button" title="Hang up">📞<span>End</span></button>
+      <div class="callAction">
+        <button id="muteBtn" class="callBtn" type="button" title="Mute" aria-label="Mute"><span class="callIcon" id="muteIcon">🎙️</span></button>
+        <span id="muteLabel">Mute</span>
+      </div>
+      <div class="callAction" id="cameraAction">
+        <button id="cameraBtn" class="callBtn" type="button" title="Camera" aria-label="Camera"><span class="callIcon">🎥</span></button>
+        <span>Camera</span>
+      </div>
+      <div class="callAction" id="flipAction">
+        <button id="flipBtn" class="callBtn" type="button" title="Flip camera" aria-label="Flip camera"><span class="callIcon">🔄</span></button>
+        <span>Flip</span>
+      </div>
+      <div class="callAction">
+        <button id="hangup" class="callBtn hangupBtn" type="button" title="Hang up" aria-label="End"><span class="callIcon">📞</span></button>
+        <span>End</span>
+      </div>
     </div>
   </div>
 </section>
 
-<script src="app.js?v=30"></script></body></html>
+<script src="app.js?v=31"></script></body></html>

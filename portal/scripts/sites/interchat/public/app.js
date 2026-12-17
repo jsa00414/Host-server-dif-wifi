@@ -495,8 +495,10 @@ function showCallView(name,status,video){
   $('incomingActions').classList.add('hidden');
   $('callControls').classList.remove('hidden');
   $('muteBtn').classList.remove('off'); $('cameraBtn').classList.remove('off');
-  $('cameraBtn').style.display=video?'':'none';
-  $('flipBtn').style.display=video?'':'none';
+  $('cameraAction').style.display=video?'':'none';
+  $('flipAction').style.display=video?'':'none';
+  $('muteIcon').textContent='🎙️';
+  $('muteLabel').textContent='Mute';
 }
 function callConnected(){
   $('callView').classList.add('connected');
@@ -888,7 +890,8 @@ $('muteBtn').onclick=()=>{
   const track=localStream?.getAudioTracks()[0]; if(!track)return;
   track.enabled=!track.enabled;
   $('muteBtn').classList.toggle('off',!track.enabled);
-  $('muteBtn').firstChild.textContent=track.enabled?'🎙️':'🔇';
+  $('muteIcon').textContent=track.enabled?'🎙️':'🔇';
+  $('muteLabel').textContent=track.enabled?'Mute':'Unmute';
 };
 $('cameraBtn').onclick=()=>{
   const track=localStream?.getVideoTracks()[0]; if(!track)return;
