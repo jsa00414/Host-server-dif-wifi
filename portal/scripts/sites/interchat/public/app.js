@@ -162,7 +162,7 @@ async function enablePush(){
 const chatObj=()=>current?(current.kind==='group'?groups[current.id]:contacts[current.id]):null;
 function lastPreview(chat){
   const m=(chat.messages||[]).at(-1); if(!m)return 'Tap to start chatting';
-  if(m.deleted)return '🚫 Message deleted';
+  if(m.deleted)return 'Message deleted';
   return (m.from===me?.username?'You: ':'')+(m.text||('📎 '+(m.fileName||'file')));
 }
 function renderContacts(){
@@ -178,14 +178,30 @@ function renderContacts(){
     active.append(b);
   });
   const q=($('chatSearch')?.value||'').toLowerCase();
-  const row=(avatar,name,preview,time,online,active,onclick)=>{
+  const row=(avatar,name,preview,time,online,active,onclick,onhold)=>{
     const b=document.createElement('button'); b.className='contact'+(active?' active':'');
     b.innerHTML=`<span class="avatar">${avatar}${online?'<span class="dot"></span>':''}</span>
       <span class="grow"><div class="name"></div><div class="preview"></div></span>
       <span class="time">${time||''}</span>`;
     b.querySelector('.name').textContent=name;
     b.querySelector('.preview').textContent=preview;
-    b.onclick=onclick; box.append(b);
+    let held=false, timer=null;
+    const clearHold=()=>{clearTimeout(timer); timer=null};
+    const startHold=()=>{
+      held=false;
+      clearHold();
+      timer=setTimeout(()=>{held=true; onhold?.()}, 480);
+    };
+    b.addEventListener('pointerdown',startHold);
+    b.addEventListener('touchstart',startHold,{passive:true});
+    b.addEventListener('pointerup',clearHold);
+    b.addEventListener('pointercancel',clearHold);
+    b.addEventListener('pointerleave',clearHold);
+    b.addEventListener('touchend',clearHold);
+    b.addEventListener('touchcancel',clearHold);
+    b.oncontextmenu=e=>{e.preventDefault(); onhold?.()};
+    b.onclick=e=>{if(held){e.preventDefault(); held=false; return} onclick()};
+    box.append(b);
   };
   Object.keys(contacts).filter(n=>!q||n.includes(q)||(contacts[n].profile?.displayName||'').toLowerCase().includes(q))
   .forEach(name=>{
@@ -195,7 +211,8 @@ function renderContacts(){
         lastPreview(c),
         last?new Date(last.ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'',
         c.online, current?.kind==='contact'&&current.id===name,
-        ()=>select({kind:'contact',id:name}));
+        ()=>select({kind:'contact',id:name}),
+        ()=>openChatActions('contact',name));
   });
   Object.entries(groups).filter(([,g])=>!q||g.name.toLowerCase().includes(q))
   .forEach(([id,g])=>{
@@ -203,7 +220,8 @@ function renderContacts(){
     row('👥',g.name,lastPreview(g),
         last?new Date(last.ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'',
         false,current?.kind==='group'&&current.id===id,
-        ()=>select({kind:'group',id}));
+        ()=>select({kind:'group',id}),
+        ()=>openChatActions('group',id));
   });
   if(!box.children.length)box.innerHTML='<p class="small" style="padding:18px">No chats yet. Tap ✏️ to start one by username.</p>';
 }
@@ -267,7 +285,7 @@ function renderMessages(){
   const q=$('search').value.toLowerCase();
   (chatObj().messages||[]).filter(m=>!q||(m.text||m.fileName||'').toLowerCase().includes(q)).forEach(m=>{
     const d=document.createElement('div'); d.className='msg '+(m.from===me.username?'me':'them');
-    if(m.deleted){d.textContent='🚫 This message was deleted';}
+    if(m.deleted){d.classList.add('deleted'); d.textContent='This message was deleted';}
     else{
       if(m.replyText){const r=document.createElement('div');r.className='quote';r.textContent=m.replyText;d.append(r)}
       if(m.kind==='file'&&m.mime?.startsWith('image/')){const img=document.createElement('img');img.src=m.dataUrl;d.append(img)}
@@ -285,18 +303,69 @@ function renderMessages(){
   });
   box.scrollTop=box.scrollHeight; renderContacts();
 }
-async function messageActions(m){
-  const choice=prompt('Type: react / reply / delete','react'); if(!choice)return;
-  if(choice==='react'){
-    m.reactions??={}; m.reactions[me.username]='❤️'; save(); renderMessages();
-    await broadcast({kind:'reaction',targetId:m.id,emoji:'❤️'});
-  }else if(choice==='reply'){
-    replyTo=m; $('replyBar').textContent='Replying to: '+(m.text||m.fileName||'message');
-    $('replyBar').classList.remove('hidden'); $('text').focus();
-  }else if(choice==='delete'&&m.from===me.username){
-    m.deleted=true; m.text=''; m.dataUrl=null; save(); renderMessages();
-    await broadcast({kind:'delete',targetId:m.id});
+function closeActionSheet(){$('actionSheet').classList.add('hidden')}
+function openActionSheet(title, actions){
+  $('actionTitle').textContent=title;
+  const box=$('actionButtons'); box.innerHTML='';
+  actions.forEach(action=>{
+    const b=document.createElement('button');
+    b.type='button';
+    b.className=action.danger?'dangerText':'ghost';
+    b.textContent=action.label;
+    b.onclick=async()=>{closeActionSheet(); await action.run()};
+    box.append(b);
+  });
+  $('actionSheet').classList.remove('hidden');
+}
+function clearOpenChat(){
+  current=null; replyTo=null;
+  $('replyBar').classList.add('hidden');
+  document.body.classList.remove('chat-open');
+  $('messages').innerHTML=`<div class="welcome"><div class="welcomeIcon">🔐</div><h2>Your messages are end-to-end encrypted</h2><p>Select a chat on the left, or start a new one by username.<br>Tap a message to reply, react, or delete it.</p></div>`;
+  ['text','send','record','connectP2P','audioCall','videoCall'].forEach(id=>$(id).disabled=true);
+  renderChatHeader();
+}
+function deleteMessageForMe(m){
+  const chat=chatObj(); if(!chat)return;
+  chat.messages=(chat.messages||[]).filter(item=>item.id!==m.id);
+  save(); renderMessages();
+}
+async function deleteMessageForEveryone(m){
+  if(!m||m.from!==me.username||m.deleted)return;
+  m.deleted=true; m.text=''; m.dataUrl=null; m.fileName=null; save(); renderMessages();
+  await broadcast({kind:'delete',targetId:m.id});
+}
+function deleteChat(kind,id){
+  const label=kind==='group'?(groups[id]?.name||'this group'):('@'+id);
+  if(!confirm('Delete '+label+'? Messages in this chat will be removed from this device.'))return;
+  if(kind==='group'){delete groups[id]; delete groupKeys[id]}
+  else{delete contacts[id]; delete sharedKeys[id]}
+  if(current?.kind===kind&&current.id===id) clearOpenChat();
+  save(); renderContacts();
+}
+function openChatActions(kind,id){
+  const label=kind==='group'?(groups[id]?.name||'Group'):('@'+id);
+  openActionSheet(label,[
+    {label:'Open chat', run:()=>select({kind,id})},
+    {label:'Delete chat', danger:true, run:()=>deleteChat(kind,id)},
+  ]);
+}
+function messageActions(m){
+  const actions=[];
+  if(!m.deleted){
+    actions.push({label:'Reply', run:()=>{
+      replyTo=m; $('replyBar').textContent='Replying to: '+(m.text||m.fileName||'message');
+      $('replyBar').classList.remove('hidden'); $('text').focus();
+    }});
+    actions.push({label:'React ❤️', run:async()=>{
+      m.reactions??={}; m.reactions[me.username]='❤️'; save(); renderMessages();
+      await broadcast({kind:'reaction',targetId:m.id,emoji:'❤️'});
+    }});
   }
+  actions.push({label:'Delete for me', danger:true, run:()=>deleteMessageForMe(m)});
+  if(m.from===me.username&&!m.deleted)
+    actions.push({label:'Delete for everyone', danger:true, run:()=>deleteMessageForEveryone(m)});
+  openActionSheet('Message', actions);
 }
 function addMessage(chat,msg){chat.messages??=[];chat.messages.push(msg);save();if(chatObj()===chat)renderMessages()}
 async function broadcast(obj){
@@ -911,6 +980,12 @@ $('text').addEventListener('input',()=>{
 $('search').addEventListener('input',renderMessages);
 $('chatSearch').addEventListener('input',renderContacts);
 $('backBtn').onclick=()=>{document.body.classList.remove('chat-open');setBottomNav('chats')};
+$('actionClose').onclick=closeActionSheet;
+$('actionSheet').addEventListener('click',e=>{if(e.target.id==='actionSheet')closeActionSheet()});
+$('deleteChatBtn').onclick=()=>{
+  document.querySelector('.menu').open=false;
+  if(current) deleteChat(current.kind, current.id);
+};
 $('blockBtn').onclick=()=>{
   if(!current||current.kind!=='contact')return;
   blocked.has(current.id)?blocked.delete(current.id):blocked.add(current.id);

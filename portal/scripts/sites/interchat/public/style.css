@@ -378,6 +378,10 @@ details summary{cursor:pointer;color:var(--muted);padding:7px 0;font-size:.9rem;
 @media(min-width:821px){.sheetBackdrop{align-items:center}.sheet{border-radius:26px}}
 .sheetHead{display:flex;align-items:center;justify-content:space-between}
 .sheet h2{font-size:1.35rem}
+.actionButtons{display:grid;gap:8px}
+.actionButtons button{width:100%;text-align:left;border-radius:14px;padding:14px 16px}
+.dangerText{color:var(--danger);background:#fff5f5;border-color:#f3c1bd}
+.msg.deleted{opacity:.78;font-style:italic}
 #invitesView{padding:0 18px 110px}
 #invitesView .appBar{padding-left:0;padding-right:0}
 @media(max-width:820px){.sidebar{padding:0}}

@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=33">
+<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=34">
 <script>
 try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boot-pending')}catch(e){}
 </script></head>
@@ -184,6 +184,7 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
               <select id="disappear"><option value="0">Off</option><option value="10">10 seconds</option><option value="60">1 minute</option><option value="3600">1 hour</option></select></label>
             <input id="search" placeholder="Search in this chat">
             <button id="blockBtn" class="ghost hidden">Block</button>
+            <button id="deleteChatBtn" class="ghost dangerText" type="button">Delete chat</button>
             <p id="p2pStatus" class="small">Relay mode: server carries ciphertext only</p>
           </div>
         </details>
@@ -207,6 +208,13 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
     </div>
   </main>
 
+
+  <div id="actionSheet" class="sheetBackdrop hidden">
+    <div class="sheet actionSheet" role="dialog" aria-label="Actions">
+      <div class="sheetHead"><h2 id="actionTitle">Message</h2><button id="actionClose" class="iconBtn" type="button">✕</button></div>
+      <div id="actionButtons" class="actionButtons"></div>
+    </div>
+  </div>
 
   <div id="composeSheet" class="sheetBackdrop hidden">
     <div class="sheet" role="dialog" aria-label="New chat">
@@ -316,4 +324,4 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
   </div>
 </section>
 
-<script src="app.js?v=33"></script></body></html>
+<script src="app.js?v=34"></script></body></html>
