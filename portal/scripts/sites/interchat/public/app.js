@@ -398,33 +398,89 @@ async function handleSignal(from,signal){
 }
 // ---- Audio/video calls over WebRTC (encrypted signaling, media peer-to-peer)
 let callPeer=null, callVideo=false, callTimerInt=null, callStartedAt=null, pendingOffer=null, facingMode='user';
-let ringInt=null, ringCtx=null, incomingTimeout=null;
+let ringInt=null, ringCtx=null, incomingTimeout=null, callAudioUnlocked=false;
+let pendingCallAction=new URLSearchParams(location.search).get('call')||'';
+function unlockCallAudio(){
+  try{
+    if(!ringCtx) ringCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(ringCtx.state==='suspended') ringCtx.resume().catch(()=>{});
+    callAudioUnlocked=true;
+  }catch{}
+}
 function startRinging(){
   stopRinging();
-  const buzz=()=>{if(navigator.vibrate)navigator.vibrate([350,180,350])};
+  const buzz=()=>{if(navigator.vibrate)navigator.vibrate([500,220,500,220,500])};
   buzz();
   try{
-    ringCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(!ringCtx) ringCtx=new (window.AudioContext||window.webkitAudioContext)();
+    if(ringCtx.state==='suspended') ringCtx.resume().catch(()=>{});
     const tone=()=>{
       if(!ringCtx)return;
-      [0,0.28].forEach(off=>{
+      if(ringCtx.state==='suspended') ringCtx.resume().catch(()=>{});
+      // Two-tone ring, closer to a phone than a single beep.
+      [[0,440],[0,480],[0.42,440],[0.42,480]].forEach(([off,freq])=>{
         const o=ringCtx.createOscillator(),g=ringCtx.createGain();
-        o.type='sine'; o.frequency.value=880;
+        o.type='sine'; o.frequency.value=freq;
         g.gain.setValueAtTime(0.0001,ringCtx.currentTime+off);
-        g.gain.exponentialRampToValueAtTime(0.12,ringCtx.currentTime+off+0.03);
-        g.gain.exponentialRampToValueAtTime(0.0001,ringCtx.currentTime+off+0.24);
+        g.gain.exponentialRampToValueAtTime(0.16,ringCtx.currentTime+off+0.03);
+        g.gain.exponentialRampToValueAtTime(0.0001,ringCtx.currentTime+off+0.32);
         o.connect(g).connect(ringCtx.destination);
-        o.start(ringCtx.currentTime+off); o.stop(ringCtx.currentTime+off+0.26);
+        o.start(ringCtx.currentTime+off); o.stop(ringCtx.currentTime+off+0.34);
       });
     };
-    tone(); ringInt=setInterval(()=>{tone();buzz()},2200);
-  }catch{ringInt=setInterval(buzz,2200)}
+    tone(); ringInt=setInterval(()=>{tone();buzz()},2400);
+  }catch{ringInt=setInterval(buzz,2400)}
 }
 function stopRinging(){
   clearInterval(ringInt); ringInt=null;
-  clearTimeout(incomingTimeout); incomingTimeout=null;
   if(navigator.vibrate)navigator.vibrate(0);
-  ringCtx?.close().catch(()=>{}); ringCtx=null;
+}
+function clearIncomingTimeout(){
+  clearTimeout(incomingTimeout); incomingTimeout=null;
+}
+async function closeCallNotification(){
+  try{
+    const reg=await navigator.serviceWorker?.ready;
+    const notes=await reg?.getNotifications?.({tag:'incoming-call'})||[];
+    notes.forEach(n=>n.close());
+  }catch{}
+}
+async function alertIncomingCall(from){
+  if(!document.hidden) return;
+  try{
+    if(!('Notification' in window) || Notification.permission!=='granted') return;
+    const reg=await navigator.serviceWorker.ready;
+    await reg.showNotification('Incoming call',{
+      body:`@${from} is calling`,
+      icon:'/icon.svg', badge:'/icon.svg',
+      tag:'incoming-call', renotify:true, requireInteraction:true,
+      vibrate:[500,220,500,220,500],
+      data:{url:'/?incoming=1', kind:'call'},
+      actions:[{action:'decline',title:'Decline'},{action:'accept',title:'Accept'}]
+    });
+  }catch{}
+}
+function callerLabel(name){
+  const display=contacts[name]?.profile?.displayName;
+  return display&&display!==name?display:'@'+name;
+}
+function resumeIncomingCall(){
+  if(!pendingOffer) return;
+  const {from,signal}=pendingOffer;
+  showCallView(from, signal.video?'Video call':'Voice call', !!signal.video);
+  $('callName').textContent=callerLabel(from);
+  $('callControls').classList.add('hidden');
+  $('incomingActions').classList.remove('hidden');
+  startRinging();
+  closeCallNotification();
+}
+async function applyCallAction(){
+  if(!pendingCallAction||!pendingOffer) return;
+  const action=pendingCallAction; pendingCallAction='';
+  if(action==='decline') endCall(true);
+  else if(action==='accept'){
+    try{await acceptCall()}catch{}
+  }
 }
 function showCallView(name,status,video){
   callPeer=name; callVideo=!!video;
@@ -433,7 +489,7 @@ function showCallView(name,status,video){
   view.classList.remove('hidden','connected','video-on');
   view.classList.toggle('audio-only',!video);
   $('callAvatar').textContent=contacts[name]?.profile?.avatar||'💬';
-  $('callName').textContent='@'+name;
+  $('callName').textContent=callerLabel(name);
   $('callStatus').textContent=status;
   $('callTimer').classList.add('hidden');
   $('incomingActions').classList.add('hidden');
@@ -489,14 +545,30 @@ async function startCall(video){
 async function handleCallSignal(from,signal){
   if(signal.hangup){endCall(false);return}
   if(signal.sdp&&signal.sdp.type==='offer'){
+    if(pendingOffer||callPc){
+      sendEnvelope(from,'signal',{kind:'call-signal',signal:{hangup:true}}).catch(()=>{});
+      return;
+    }
     pendingOffer={from,signal};
-    showCallView(from,(signal.video?'Incoming video call':'Incoming voice call')+' · 🔒 encrypted',!!signal.video);
+    showCallView(from, signal.video?'Video call':'Voice call', !!signal.video);
+    $('callName').textContent=callerLabel(from);
     $('callControls').classList.add('hidden');
     $('incomingActions').classList.remove('hidden');
     if(!contacts[from]){try{const c=await ensureContact(from);
-      $('callAvatar').textContent=c.profile?.avatar||'💬'}catch{}}
+      $('callAvatar').textContent=c.profile?.avatar||'💬';
+      $('callName').textContent=callerLabel(from)}catch{}}
     startRinging();
-    incomingTimeout=setTimeout(()=>{if(pendingOffer)endCall(true)},45000);
+    alertIncomingCall(from);
+    clearIncomingTimeout();
+    incomingTimeout=setTimeout(()=>{
+      if(!pendingOffer)return;
+      const missedFrom=pendingOffer.from, missedVideo=!!pendingOffer.signal?.video;
+      endCall(true);
+      const chat=contacts[missedFrom];
+      if(chat) addMessage(chat,{kind:'text',id:crypto.randomUUID(),ts:Date.now(),from:missedFrom,
+        text:missedVideo?'Missed video call':'Missed voice call'});
+    },45000);
+    applyCallAction();
   }else if(signal.sdp&&callPc){
     await callPc.setRemoteDescription(signal.sdp);
     await flushCallIce();
@@ -507,7 +579,7 @@ async function handleCallSignal(from,signal){
 }
 async function acceptCall(){
   if(!pendingOffer)return;
-  const {from,signal}=pendingOffer; pendingOffer=null; stopRinging();
+  const {from,signal}=pendingOffer; pendingOffer=null; stopRinging(); clearIncomingTimeout(); closeCallNotification();
   $('incomingActions').classList.add('hidden');
   $('callControls').classList.remove('hidden');
   $('callStatus').textContent='Connecting…';
@@ -524,7 +596,7 @@ async function acceptCall(){
   await sendEnvelope(from,'signal',{kind:'call-signal',signal:{sdp:callPc.localDescription}});
 }
 function endCall(notify=true){
-  stopRinging();
+  stopRinging(); clearIncomingTimeout(); closeCallNotification();
   const peer=callPeer||pendingOffer?.from||current?.id;
   if(notify&&peer)sendEnvelope(peer,'signal',{kind:'call-signal',signal:{hangup:true}}).catch(()=>{});
   pendingOffer=null; callPeer=null; callStartedAt=null; pendingCallIce=[];
@@ -1058,8 +1130,24 @@ async function start(){
   $('adminBtn').classList.toggle('hidden',me.role!=='admin');
   $('bottomAdminBtn').classList.toggle('hidden',me.role!=='admin');
   $('adminBadge').classList.toggle('hidden',me.role!=='admin');
-  renderContacts(); poll(); heartbeat(); loadIceConfig(); enablePush();
+  renderContacts(); poll(); heartbeat(); loadIceConfig(); enablePush(); unlockCallAudio();
   setInterval(poll,700); setInterval(heartbeat,10000);
+  if(pendingCallAction||new URLSearchParams(location.search).get('incoming')) poll().then(applyCallAction);
+}
+document.addEventListener('pointerdown',unlockCallAudio,{passive:true});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden||!me)return;
+  poll().then(()=>{ if(pendingOffer) resumeIncomingCall(); applyCallAction(); });
+});
+window.addEventListener('focus',()=>{ if(me) poll().then(()=>{ if(pendingOffer) resumeIncomingCall(); }); });
+if(navigator.serviceWorker){
+  navigator.serviceWorker.addEventListener('message',e=>{
+    if(e.data?.type==='incoming-call') poll();
+    if(e.data?.type==='call-action'){
+      pendingCallAction=e.data.action||pendingCallAction;
+      poll().then(()=>{ if(pendingOffer) resumeIncomingCall(); applyCallAction(); });
+    }
+  });
 }
 const hint=localStorage.getItem('loginHint');
 if(hint)$('loginUsername').value=hint;

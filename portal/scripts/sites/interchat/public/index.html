@@ -1,5 +1,5 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=29">
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=30">
 <script>
 try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boot-pending')}catch(e){}
 </script></head>
@@ -285,8 +285,14 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
     </div>
     <video id="localVideo" autoplay playsinline muted></video>
     <div id="incomingActions" class="callActions hidden">
-      <button id="declineCall" class="callBtn decline" type="button" title="Decline">📞<span>Decline</span></button>
-      <button id="acceptCall" class="callBtn accept" type="button" title="Accept">📞<span>Accept</span></button>
+      <div class="callAction">
+        <button id="declineCall" class="callBtn decline" type="button" title="Decline" aria-label="Decline"><span class="callIcon">📞</span></button>
+        <span>Decline</span>
+      </div>
+      <div class="callAction">
+        <button id="acceptCall" class="callBtn accept" type="button" title="Accept" aria-label="Accept"><span class="callIcon">📞</span></button>
+        <span>Accept</span>
+      </div>
     </div>
     <div id="callControls" class="callControls">
       <button id="muteBtn" class="callBtn" type="button" title="Mute">🎙️<span>Mute</span></button>
@@ -297,4 +303,4 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
   </div>
 </section>
 
-<script src="app.js?v=29"></script></body></html>
+<script src="app.js?v=30"></script></body></html>

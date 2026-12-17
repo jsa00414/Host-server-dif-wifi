@@ -1,4 +1,4 @@
-const C='interchat-v29';
+const C='interchat-v30';
 self.addEventListener('install',e=>{self.skipWaiting()});
 self.addEventListener('activate',e=>e.waitUntil(
   caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==C).map(k=>caches.delete(k))))
@@ -14,18 +14,41 @@ self.addEventListener('fetch',e=>{
 self.addEventListener('push',e=>{
   let data={};
   try{data=e.data?e.data.json():{}}catch{}
-  e.waitUntil(self.registration.showNotification(data.title||'Interchat',{
-    body:data.body||'New activity',
-    icon:'/icon.svg',
-    badge:'/icon.svg',
-    data:{url:data.url||'/'}
-  }));
+  const isCall=data.kind==='call'||data.title==='Incoming call';
+  e.waitUntil((async()=>{
+    const windows=await clients.matchAll({type:'window',includeUncontrolled:true});
+    const visible=windows.some(c=>c.visibilityState==='visible');
+    // WhatsApp rings inside the open app instead of also posting a banner.
+    if(isCall&&visible){
+      windows.forEach(c=>c.postMessage({type:'incoming-call'}));
+      return;
+    }
+    await self.registration.showNotification(data.title||'Interchat',{
+      body:data.body||'New activity',
+      icon:'/icon.svg',
+      badge:'/icon.svg',
+      tag:isCall?'incoming-call':'interchat-message',
+      renotify:true,
+      requireInteraction:isCall,
+      vibrate:isCall?[500,220,500,220,500]:[140],
+      data:{url:data.url||'/',kind:isCall?'call':'message'},
+      actions:isCall?[{action:'decline',title:'Decline'},{action:'accept',title:'Accept'}]:[]
+    });
+  })());
 });
 self.addEventListener('notificationclick',e=>{
   e.notification.close();
-  const url=(e.notification.data&&e.notification.data.url)||'/';
-  e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(list=>{
-    for(const c of list){if('focus' in c) return c.focus()}
-    if(clients.openWindow) return clients.openWindow(url);
+  const data=e.notification.data||{};
+  const action=e.action||'';
+  const url=data.url||'/';
+  e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(async list=>{
+    const target=list.find(c=>'focus' in c);
+    if(target){
+      await target.focus();
+      target.postMessage({type:data.kind==='call'?'call-action':'focus',action});
+      return;
+    }
+    const open=action&&data.kind==='call'?`/?incoming=1&call=${encodeURIComponent(action)}`:url;
+    if(clients.openWindow) return clients.openWindow(open);
   }));
 });

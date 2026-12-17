@@ -276,9 +276,10 @@ http.createServer(async(req,res)=>{
       if(shouldNotify){
         const isCall = notify===true && (type||'')==='signal';
         notifyUser(to, {
+          kind: isCall ? 'call' : 'message',
           title: isCall ? 'Incoming call' : 'Interchat',
           body: isCall ? `@${me} is calling` : `New message from @${me}`,
-          url: '/',
+          url: isCall ? '/?incoming=1' : '/',
         }).catch(()=>{});
       }
       return json(res,201,{id:msg.id});
