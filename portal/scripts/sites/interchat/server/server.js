@@ -158,7 +158,8 @@ http.createServer(async(req,res)=>{
     if(url.pathname.startsWith('/api/users/')&&req.method==='GET'){
       const name=decodeURIComponent(url.pathname.split('/').pop()).toLowerCase();
       const u=db.users[name]; if(!u) return json(res,404,{error:'User not found'});
-      return json(res,200,{username:name,publicKey:u.publicKey,profile:u.profile||{displayName:name,avatar:'💬'},role:u.role||'member',online:Date.now()-(u.lastSeen||0)<20000,lastSeen:u.lastSeen||null});
+      const viewer=auth(req);
+      return json(res,200,{username:name,publicKey:u.publicKey,profile:u.profile||{displayName:name,avatar:'💬'},role:u.role||'member',online:Date.now()-(u.lastSeen||0)<20000,lastSeen:u.lastSeen||null,...(viewer===name&&u.invitedBy?{invitedBy:u.invitedBy}:{})});
     }
     const me=auth(req);
     if(url.pathname==='/api/invites/validate'&&req.method==='POST'){

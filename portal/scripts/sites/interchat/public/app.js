@@ -13,7 +13,7 @@ function setCallStatus(text,video=callVideo){
 const enc=new TextEncoder(), dec=new TextDecoder();
 const b64=buf=>{const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)};
 const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
-let me=null, contacts={}, groups={}, blocked=new Set();
+let me=null, contacts={}, groups={}, blocked=new Set(), inviteLinked=new Set();
 let current=null; // {kind:'contact'|'group', id}
 let privateKey=null, sharedKeys={}, groupKeys={}, vaultKey=null, saveTimer=null;
 let pc=null, dc=null, callPc=null, localStream=null, replyTo=null, recorder=null, recordChunks=[], lastTyping=0;
@@ -33,7 +33,7 @@ function save(){
   saveTimer=setTimeout(async()=>{
     const vault=JSON.parse(localStorage.getItem('vault'));
     const iv=crypto.getRandomValues(new Uint8Array(12));
-    const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},vaultKey,enc.encode(JSON.stringify({me,contacts,groups,blocked:[...blocked]})));
+    const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},vaultKey,enc.encode(JSON.stringify({me,contacts,groups,blocked:[...blocked],inviteLinked:[...inviteLinked]})));
     localStorage.setItem('vault',JSON.stringify({salt:vault.salt,iv:b64(iv),ciphertext:b64(ct)}));
   },150);
 }
@@ -41,7 +41,7 @@ async function unlockVault(passphrase){
   const vault=JSON.parse(localStorage.getItem('vault'));
   vaultKey=await deriveVaultKey(passphrase,unb64(vault.salt));
   const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(vault.iv)},vaultKey,unb64(vault.ciphertext));
-  ({me,contacts,groups,blocked}=JSON.parse(dec.decode(pt))); blocked=new Set(blocked||[]);
+  ({me,contacts,groups,blocked,inviteLinked}=JSON.parse(dec.decode(pt))); blocked=new Set(blocked||[]); inviteLinked=new Set(inviteLinked||[]);
 }
 async function createVault(passphrase){
   const salt=crypto.getRandomValues(new Uint8Array(16));
@@ -110,7 +110,7 @@ async function restoreSession(){
     }
     vaultKey=key;
     const pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:unb64(vault.iv)},vaultKey,unb64(vault.ciphertext));
-    ({me,contacts,groups,blocked}=JSON.parse(dec.decode(pt))); blocked=new Set(blocked||[]);
+    ({me,contacts,groups,blocked,inviteLinked}=JSON.parse(dec.decode(pt))); blocked=new Set(blocked||[]); inviteLinked=new Set(inviteLinked||[]);
     sessionSaved=true;
     await finishLogin(); // re-saves the session in the new form
     endBootPending();
@@ -470,7 +470,7 @@ function deleteChat(kind,id){
   const label=kind==='group'?(groups[id]?.name||'this group'):('@'+id);
   if(!confirm('Delete '+label+'? Messages in this chat will be removed from this device.'))return;
   if(kind==='group'){delete groups[id]; delete groupKeys[id]}
-  else{delete contacts[id]; delete sharedKeys[id]}
+  else{delete contacts[id]; delete sharedKeys[id]; inviteLinked.add(id)}
   if(current?.kind===kind&&current.id===id) clearOpenChat();
   save(); renderContacts();
 }
@@ -525,6 +525,32 @@ async function ensureContact(name){
     contacts[name]={publicKey:u.publicKey,profile:u.profile,online:u.online,messages:[]}; save(); renderContacts();
   }
   return contacts[name];
+}
+async function syncInviteContacts(){
+  if(!me)return;
+  const names=new Set();
+  try{
+    const {invites}=await api('/api/invites');
+    invites.forEach(invite=>{if(invite.usedBy) names.add(invite.usedBy)});
+  }catch{}
+  try{
+    const self=await api('/api/users/'+encodeURIComponent(me.username));
+    if(self.invitedBy) names.add(self.invitedBy);
+    if(self.invitedBy) me.invitedBy=self.invitedBy;
+  }catch{}
+  if(me.invitedBy) names.add(me.invitedBy);
+  let changed=false;
+  for(const name of names){
+    if(!name||name===me.username||blocked.has(name)) continue;
+    if(contacts[name]){inviteLinked.add(name); continue}
+    if(inviteLinked.has(name)) continue;
+    try{
+      await ensureContact(name);
+      inviteLinked.add(name);
+      changed=true;
+    }catch{}
+  }
+  if(changed){save(); renderContacts()}
 }
 function findMessage(chat,id){return (chat?.messages||[]).find(m=>m.id===id)}
 async function handleObject(from,obj,groupId){
@@ -936,6 +962,7 @@ async function finishLogin(inviteCode){
   const r=await api('/api/register',{method:'POST',body:JSON.stringify(
     {username:me.username,publicKey:me.publicJwk,token:me.token,profile:me.profile,inviteCode})});
   me.token=r.token; me.role=r.role||me.role||'member';
+  if(r.invitedBy) me.invitedBy=r.invitedBy;
   if($('rememberMe').checked){
     localStorage.setItem('loginHint',me.username);
     await saveSession();
@@ -1068,7 +1095,7 @@ $('createForm').onsubmit=async e=>{
         profile:{displayName:$('displayName').value.trim()||username,avatar:$('avatar').value},
         privateJwk:await crypto.subtle.exportKey('jwk',pair.privateKey),
         publicJwk:await crypto.subtle.exportKey('jwk',pair.publicKey)};
-    contacts={}; groups={}; blocked=new Set();
+    contacts={}; groups={}; blocked=new Set(); inviteLinked=new Set();
     await createVault(passphrase);
     await finishLogin(inviteCode);
   }catch(err){authError(err.message)}
@@ -1419,7 +1446,7 @@ function showSidebarView(view){
   $('railInvites').classList.toggle('active',view==='invites');
   $('railSettings').classList.toggle('active',view==='settings');
   if(view!=='chats') closeCompose();
-  if(view==='contacts') renderContactBook();
+  if(view==='contacts'){renderContactBook(); syncInviteContacts()}
   if(view==='invites')loadInvites();
   if(view==='settings') fillSettings();
   syncFab();
@@ -1488,10 +1515,10 @@ async function start(){
   $('adminBtn').classList.toggle('hidden',me.role!=='admin');
   $('bottomAdminBtn').classList.toggle('hidden',me.role!=='admin');
   $('adminBadge').classList.toggle('hidden',me.role!=='admin');
-  renderContacts(); poll(); heartbeat(); loadIceConfig(); enablePush(); unlockCallAudio();
+  renderContacts(); poll(); heartbeat(); syncInviteContacts(); loadIceConfig(); enablePush(); unlockCallAudio();
   showSidebarView('chats');
   syncFab();
-  setInterval(poll,700); setInterval(heartbeat,10000);
+  setInterval(poll,700); setInterval(heartbeat,10000); setInterval(syncInviteContacts,10000);
   if(pendingCallAction||new URLSearchParams(location.search).get('incoming')) poll().then(applyCallAction);
 }
 document.addEventListener('pointerdown',unlockCallAudio,{passive:true});
