@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=32">
+<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=33">
 <script>
 try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boot-pending')}catch(e){}
 </script></head>
@@ -168,17 +168,18 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
   <main class="chatPane">
     <div class="chatHeader">
       <button id="backBtn" class="iconBtn backBtn" title="Back">←</button>
+      <div id="chatAvatar" class="chatAvatar hidden" aria-hidden="true">💬</div>
       <div class="chatHeadText">
         <div id="chatTitle">ɨռȶɛʀчат</div>
         <div id="chatSubtitle" class="small">Select a chat to start messaging</div>
         <div id="typing" class="small typing"></div>
       </div>
       <div class="headActions">
-        <button id="connectP2P" class="iconBtn" title="Connect peer-to-peer" disabled>🔗</button>
         <button id="audioCall" class="iconBtn" title="Audio call" disabled>📞</button>
         <button id="videoCall" class="iconBtn" title="Video call" disabled>🎥</button>
         <details class="menu"><summary class="iconBtn" title="More">⋮</summary>
           <div class="menuBody">
+            <button id="connectP2P" class="ghost" type="button" disabled>Connect peer-to-peer</button>
             <label class="small">Disappearing messages
               <select id="disappear"><option value="0">Off</option><option value="10">10 seconds</option><option value="60">1 minute</option><option value="3600">1 hour</option></select></label>
             <input id="search" placeholder="Search in this chat">
@@ -315,4 +316,4 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
   </div>
 </section>
 
-<script src="app.js?v=32"></script></body></html>
+<script src="app.js?v=33"></script></body></html>

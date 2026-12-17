@@ -207,21 +207,39 @@ function renderContacts(){
   });
   if(!box.children.length)box.innerHTML='<p class="small" style="padding:18px">No chats yet. Tap ✏️ to start one by username.</p>';
 }
+function renderChatHeader(){
+  const avatar=$('chatAvatar');
+  if(!current){
+    avatar.classList.add('hidden');
+    $('chatTitle').textContent='ɨռȶɛʀчат';
+    renderChatSubtitle();
+    return;
+  }
+  avatar.classList.remove('hidden');
+  if(current.kind==='group'){
+    avatar.textContent='👥';
+    $('chatTitle').textContent=groups[current.id].name;
+  }else{
+    const profile=contacts[current.id]?.profile||{};
+    avatar.textContent=profile.avatar||'💬';
+    $('chatTitle').textContent=profile.displayName||('@'+current.id);
+  }
+  renderChatSubtitle();
+}
 function renderChatSubtitle(){
   const el=$('chatSubtitle');
   el.replaceChildren();
   if(!current){el.textContent='Select a chat to start messaging';return}
   if(current.kind==='group'){
-    el.textContent=groups[current.id].members.map(m=>'@'+m).join(', ');
+    const members=groups[current.id].members||[];
+    el.textContent=members.length+' members';
     return;
   }
   const c=contacts[current.id]||{};
-  const display=c.profile?.displayName;
-  if(display&&display!==current.id) el.append(display+' · ');
   const dot=document.createElement('span');
   dot.className='presenceDot'+(c.online?' on':'');
   dot.setAttribute('aria-hidden','true');
-  el.append(dot, document.createTextNode(c.online?' online':' offline'), document.createTextNode(' · 🔒 encrypted'));
+  el.append(dot, document.createTextNode(c.online?'online':'offline'));
 }
 async function refreshContactPresence(name){
   try{
@@ -230,14 +248,13 @@ async function refreshContactPresence(name){
     contacts[name].online=!!u.online;
     contacts[name].lastSeen=u.lastSeen||contacts[name].lastSeen;
     contacts[name].profile=u.profile||contacts[name].profile;
-    if(current?.kind==='contact'&&current.id===name) renderChatSubtitle();
+    if(current?.kind==='contact'&&current.id===name) renderChatHeader();
   }catch{}
 }
 async function select(c){
   current=c; document.body.classList.add('chat-open'); replyTo=null; $('replyBar').classList.add('hidden');
   const isGroup=c.kind==='group';
-  $('chatTitle').textContent=isGroup?'👥 '+groups[c.id].name:(contacts[c.id].profile?.avatar||'💬')+' @'+c.id;
-  renderChatSubtitle();
+  renderChatHeader();
   if(!isGroup) refreshContactPresence(c.id);
   ['text','send','record'].forEach(id=>$(id).disabled=false);
   ['connectP2P','audioCall','videoCall'].forEach(id=>$(id).disabled=isGroup);
@@ -360,7 +377,7 @@ async function heartbeat(){
       contacts[name].lastSeen=u.lastSeen||contacts[name].lastSeen;
     }
     renderContacts();
-    renderChatSubtitle();
+    if(current) renderChatSubtitle();
   }catch{}
 }
 setInterval(()=>{ // disappearing messages cleanup
