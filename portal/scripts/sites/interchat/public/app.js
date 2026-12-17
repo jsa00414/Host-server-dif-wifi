@@ -1325,14 +1325,27 @@ function syncFab(){
 function showSidebarView(view){
   $('chatsView').classList.toggle('hidden',view!=='chats');
   $('invitesView').classList.toggle('hidden',view!=='invites');
+  $('settingsView').classList.toggle('hidden',view!=='settings');
   $('railChats').classList.toggle('active',view==='chats');
   $('railInvites').classList.toggle('active',view==='invites');
+  $('railSettings').classList.toggle('active',view==='settings');
   if(view!=='chats') closeCompose();
   if(view==='invites')loadInvites();
+  if(view==='settings') fillSettings();
   syncFab();
+}
+function fillSettings(){
+  $('settingsAvatar').textContent=me.profile?.avatar||'💬';
+  $('settingsName').textContent='@'+me.username;
+  $('settingsRole').textContent=me.role==='admin'?'Admin':'Member';
+  $('settingsAdmin').classList.toggle('hidden',me.role!=='admin');
 }
 $('railChats').onclick=()=>{showSidebarView('chats');setBottomNav('chats')};
 $('railInvites').onclick=()=>{showSidebarView('invites');setBottomNav('invites')};
+$('railSettings').onclick=()=>{$('dashboard').classList.add('hidden');showSidebarView('settings');setBottomNav('settings')};
+$('settingsExport').onclick=()=>$('exportVault').click();
+$('settingsLock').onclick=()=>$('lock').click();
+$('settingsAdmin').onclick=()=>$('adminBtn').click();
 // Compose sheet (new chat / new group)
 function openCompose(){$('composeSheet').classList.remove('hidden');setTimeout(()=>$('contactName').focus(),60)}
 function closeCompose(){$('composeSheet').classList.add('hidden')}
@@ -1354,7 +1367,7 @@ document.querySelectorAll('.bottomNavBtn').forEach(btn=>{
     closeCompose();
     setBottomNav(view);
     syncFab();
-    showSidebarView(view==='invites'?'invites':'chats');
+    showSidebarView(view==='invites'||view==='settings'?view:'chats');
     if(view==='chats'){$('chatSearch').focus({preventScroll:true});window.scrollTo(0,0)}
     if(view==='new'){openCompose()}
 

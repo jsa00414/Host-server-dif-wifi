@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=45">
+<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=46">
 <script>
 try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boot-pending')}catch(e){}
 </script></head>
@@ -12,6 +12,8 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
   <symbol id="i-video" viewBox="0 0 24 24"><rect x="3.5" y="7" width="11.5" height="10" rx="2"/><path d="m15 10.2 5-2.4v8.4l-5-2.4z"/></symbol>
   <symbol id="i-video-off" viewBox="0 0 24 24"><path d="M3.5 8.2A2 2 0 0 1 5.5 7H13v8.8"/><path d="m15 10.2 5-2.4v8.4l-5-2.4z"/><path d="m4 4 16 16"/></symbol>
   <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 19 6.2v5.3c0 4.3-2.8 7.3-7 8.9-4.2-1.6-7-4.6-7-8.9V6.2z"/><path d="m9.2 12 1.9 1.9 3.8-3.8"/></symbol>
+  <symbol id="i-admin" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7.2" height="7.2" rx="1.6"/><rect x="13.3" y="3.5" width="7.2" height="7.2" rx="1.6"/><rect x="3.5" y="13.3" width="7.2" height="7.2" rx="1.6"/><rect x="13.3" y="13.3" width="7.2" height="7.2" rx="1.6"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M4.8 6.4l1.6 1.6M17.6 16l1.6 1.6M3.5 12h2.2M18.3 12h2.2M4.8 17.6l1.6-1.6M17.6 8l1.6-1.6"/></symbol>
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9" rx="2"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/></symbol>
   <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
@@ -150,7 +152,8 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
     <button id="railChats" class="railBtn active" title="Chats" type="button"><svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg></button>
     <button id="railInvites" class="railBtn" title="Invites" type="button"><svg class="icon" aria-hidden="true"><use href="#i-invite"></use></svg></button>
     <button class="railBtn" title="Calls start from a chat" type="button"><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg></button>
-    <button id="adminBtn" class="railBtn hidden" title="Admin dashboard" type="button"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg></button>
+    <button id="adminBtn" class="railBtn hidden" title="Admin dashboard" type="button"><svg class="icon" aria-hidden="true"><use href="#i-admin"></use></svg></button>
+    <button id="railSettings" class="railBtn" title="Settings" type="button"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg></button>
     <div class="railSpacer"></div>
     <button id="lock" class="railBtn" title="Lock app" type="button"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg></button>
   </nav>
@@ -159,7 +162,7 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
       <header class="appBar">
         <div class="appBarBrand"><span>ɨռȶɛʀчат</span></div>
         <div class="appBarActions">
-          <span id="adminBadge" class="adminBadge hidden"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg> Admin</span>
+          <span id="adminBadge" class="adminBadge hidden"><svg class="icon" aria-hidden="true"><use href="#i-admin"></use></svg> Admin</span>
           <span id="myAvatar" class="myAvatar" title="Your profile">💬</span>
         </div>
       </header>
@@ -196,6 +199,34 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
         </div>
       </section>
       <div id="myInvites" class="inviteHistory"></div>
+    </div>
+    <div id="settingsView" class="sideView hidden">
+      <header class="appBar">
+        <div class="appBarBrand"><span>Settings</span></div>
+      </header>
+      <section class="settingsCard">
+        <div class="settingsProfile">
+          <span id="settingsAvatar" class="myAvatar">💬</span>
+          <div>
+            <strong id="settingsName">@username</strong>
+            <p id="settingsRole" class="small">Member</p>
+          </div>
+        </div>
+      </section>
+      <section class="settingsCard">
+        <h2>Passphrase</h2>
+        <p class="small">This unlocks your encrypted account on this device.</p>
+        <label>Current passphrase<input id="curPass" type="password" autocomplete="current-password"></label>
+        <label>New passphrase<input id="newPass" type="password" autocomplete="new-password"></label>
+        <label>Confirm new passphrase<input id="newPass2" type="password" autocomplete="new-password"></label>
+        <button id="changePassBtn" type="button">Change passphrase</button>
+        <p id="changePassHint" class="small"></p>
+      </section>
+      <section class="settingsCard">
+        <button id="settingsExport" class="ghost" type="button">Export encrypted backup</button>
+        <button id="settingsLock" class="ghost" type="button">Lock app</button>
+        <button id="settingsAdmin" class="hidden" type="button">Open admin dashboard</button>
+      </section>
     </div>
 </aside>
 
@@ -291,15 +322,6 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
         <h3>All invite codes</h3>
         <div id="adminInvites" class="small dashList"></div>
       </div>
-      <div class="dashCard">
-        <h3>Change my passphrase</h3>
-        <p class="small">Do this right after first sign-in with the starting admin account.</p>
-        <label>Current passphrase<input id="curPass" type="password" autocomplete="current-password"></label>
-        <label>New passphrase<input id="newPass" type="password" autocomplete="new-password"></label>
-        <label>Confirm new passphrase<input id="newPass2" type="password" autocomplete="new-password"></label>
-        <button id="changePassBtn" type="button">Change passphrase</button>
-        <p id="changePassHint" class="small"></p>
-      </div>
       <div class="dashCard wide">
         <h3>Recent admin activity</h3>
         <div id="adminAudit" class="small dashList"></div>
@@ -311,8 +333,8 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
     <button type="button" class="bottomNavBtn active" data-view="chats"><svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg>Chats</button>
     <button type="button" class="bottomNavBtn" data-view="new"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>New</button>
     <button type="button" class="bottomNavBtn" data-view="invites"><svg class="icon" aria-hidden="true"><use href="#i-invite"></use></svg>Invites</button>
-    <button type="button" id="bottomAdminBtn" class="bottomNavBtn hidden" data-view="admin"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>Admin</button>
-    <button type="button" class="bottomNavBtn" data-view="lock"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>Lock</button>
+    <button type="button" class="bottomNavBtn" data-view="settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>Settings</button>
+    <button type="button" id="bottomAdminBtn" class="bottomNavBtn hidden" data-view="admin"><svg class="icon" aria-hidden="true"><use href="#i-admin"></use></svg>Admin</button>
   </nav>
 
   <div id="callView" class="callView hidden" role="dialog" aria-modal="true" aria-label="Call">
@@ -359,4 +381,4 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
   </div>
 </section>
 
-<script src="app.js?v=45"></script></body></html>
+<script src="app.js?v=46"></script></body></html>

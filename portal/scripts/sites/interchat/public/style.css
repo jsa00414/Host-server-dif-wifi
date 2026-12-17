@@ -311,7 +311,13 @@ details summary{cursor:pointer;color:var(--muted);padding:7px 0;font-size:.9rem;
 /* Invites on its own tab */
 .sideView{display:flex;flex-direction:column;gap:14px;min-height:0}
 .actionGrid{grid-template-columns:1fr}
-#invitesView{gap:12px;background:#fff}
+#invitesView,#settingsView{gap:12px;background:#fff}
+#settingsView{padding:0 18px 110px;overflow:auto}
+.settingsCard{background:var(--surface2);border:1px solid var(--line);border-radius:18px;padding:14px;display:grid;gap:8px}
+.settingsCard h2{font-size:1rem}
+.settingsCard button{width:100%;border-radius:12px}
+.settingsProfile{display:flex;align-items:center;gap:12px}
+.settingsProfile strong{display:block}
 .inviteIntro h1{font-size:1.7rem;letter-spacing:-.03em}
 .inviteIntro p{color:var(--muted);margin-top:6px;line-height:1.45}
 .inviteStage{background:var(--surface2);border:1px solid var(--line);border-radius:20px;padding:14px}
