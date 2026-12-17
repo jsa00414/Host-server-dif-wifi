@@ -1464,6 +1464,7 @@ async function loadDashboard(){
     $('statCards').append(d);
   });
   const tbody=$('adminUsers'); tbody.innerHTML='';
+  const cards=$('adminUserCards'); cards.innerHTML='';
   const q=($('adminUserSearch').value||'').trim().toLowerCase().replace(/^@/,'');
   users.users.filter(u=>!q||u.username.includes(q)).forEach(u=>{
     const tr=document.createElement('tr');
@@ -1495,6 +1496,29 @@ async function loadDashboard(){
       },'danger');
     }else actions.textContent='(you)';
     tbody.append(tr);
+    const card=document.createElement('article'); card.className='adminUserCard';
+    const title=document.createElement('strong');
+    title.textContent=`${u.profile?.avatar||'💬'} @${u.username}${u.profile?.displayName&&u.profile.displayName!==u.username?' · '+u.profile.displayName:''}`;
+    const meta=document.createElement('p'); meta.className='small';
+    meta.textContent=`${u.role} · ${u.disabled?'Disabled':(u.online?'Online':'Offline')} · invited by ${u.invitedBy?'@'+u.invitedBy:'—'} · ${u.createdAt?new Date(u.createdAt).toLocaleDateString():'—'}`;
+    const cardActions=document.createElement('div'); cardActions.className='adminUserActions';
+    if(u.username!==me.username){
+      const add=(label,fn,cls)=>{
+        const b=document.createElement('button'); b.type='button'; b.textContent=label; if(cls)b.className=cls;
+        b.onclick=async()=>{try{await fn();loadDashboard()}catch(e){alert(e.message)}};
+        cardActions.append(b);
+      };
+      add(u.role==='admin'?'Demote':'Make admin',()=>api(`/api/admin/users/${u.username}/role`,
+        {method:'POST',body:JSON.stringify({role:u.role==='admin'?'member':'admin'})}),'ghost');
+      add(u.disabled?'Enable':'Disable',()=>api(`/api/admin/users/${u.username}/disable`,
+        {method:'POST',body:JSON.stringify({disabled:!u.disabled})}),'ghost');
+      add('Delete',async()=>{
+        if(!confirm('Delete @'+u.username+' permanently?'))return;
+        await api(`/api/admin/users/${u.username}/delete`,{method:'POST',body:'{}'});
+      },'danger');
+    }else cardActions.textContent='You';
+    card.append(title, meta, cardActions);
+    cards.append(card);
   });
   const inv=$('adminInvites'); inv.innerHTML=invites.invites.length?'':'No invite codes yet.';
   invites.invites.slice().reverse().forEach(i=>{
