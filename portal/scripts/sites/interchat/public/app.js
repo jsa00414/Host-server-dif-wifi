@@ -1557,7 +1557,7 @@ document.querySelectorAll('.bottomNavBtn').forEach(btn=>{
     setBottomNav(view);
     syncFab();
     showSidebarView(view==='invites'||view==='settings'||view==='contacts'?view:'chats');
-    if(view==='chats'){$('chatSearch').focus({preventScroll:true});window.scrollTo(0,0)}
+    if(view==='chats') window.scrollTo(0,0);
   };
 });
 
