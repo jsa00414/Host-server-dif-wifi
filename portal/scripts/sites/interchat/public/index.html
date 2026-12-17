@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=49">
+<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=50">
 <script>
 try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boot-pending')}catch(e){}
 </script></head>
@@ -150,6 +150,7 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
 <section id="app" class="appShell hidden">
   <nav class="rail" aria-label="Main">
     <button id="railChats" class="railBtn active" title="Chats" type="button"><svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg></button>
+    <button id="railContacts" class="railBtn" title="Contacts" type="button"><svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg></button>
     <button id="railInvites" class="railBtn" title="Invites" type="button"><svg class="icon" aria-hidden="true"><use href="#i-invite"></use></svg></button>
     <button class="railBtn" title="Calls start from a chat" type="button"><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg></button>
     <button id="adminBtn" class="railBtn hidden" title="Admin dashboard" type="button"><svg class="icon" aria-hidden="true"><use href="#i-admin"></use></svg></button>
@@ -177,6 +178,23 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
       </div>
       <div id="contacts" class="chatList"></div>
       <button id="fabNew" class="fab" type="button" title="New chat" aria-label="New chat"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></button>
+    </div>
+    <div id="contactsView" class="sideView hidden">
+      <header class="appBar">
+        <div class="appBarBrand"><span>Contacts</span></div>
+        <span id="contactsCount" class="chatsCount"></span>
+      </header>
+      <div class="sideSearch">
+        <span class="searchIcon"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg></span>
+        <input id="contactSearch" placeholder="Search contacts">
+      </div>
+      <form id="addContactForm" class="addContactForm">
+        <span class="atSign">@</span>
+        <input id="contactBookName" placeholder="username" autocomplete="off">
+        <button id="contactBookAdd" type="submit">Add</button>
+      </form>
+      <p id="contactBookHint" class="small contactBookHint"></p>
+      <div id="contactBook" class="chatList"></div>
     </div>
     <div id="invitesView" class="sideView hidden">
       <header class="appBar">
@@ -333,6 +351,7 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
 
   <nav id="bottomNav" class="bottomNav" aria-label="Mobile navigation">
     <button type="button" class="bottomNavBtn active" data-view="chats"><svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg>Chats</button>
+    <button type="button" class="bottomNavBtn" data-view="contacts"><svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg>Contacts</button>
     <button type="button" class="bottomNavBtn" data-view="new"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>New</button>
     <button type="button" class="bottomNavBtn" data-view="invites"><svg class="icon" aria-hidden="true"><use href="#i-invite"></use></svg>Invites</button>
     <button type="button" class="bottomNavBtn" data-view="settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>Settings</button>
@@ -383,4 +402,4 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
   </div>
 </section>
 
-<script src="app.js?v=49"></script></body></html>
+<script src="app.js?v=50"></script></body></html>

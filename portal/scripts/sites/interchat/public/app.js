@@ -268,6 +268,33 @@ function renderContacts(){
   if(!box.children.length)box.innerHTML=q
     ?'<div class="chatEmpty"><strong>No matches</strong><p>Try a different name or username.</p></div>'
     :'<div class="chatEmpty"><strong>No chats yet</strong><p>Tap the plus button to start a chat by username.</p></div>';
+  renderContactBook();
+}
+function renderContactBook(){
+  const box=$('contactBook'); if(!box)return;
+  const q=($('contactSearch')?.value||'').trim().toLowerCase().replace(/^@/,'');
+  const names=Object.keys(contacts).filter(n=>!q||n.includes(q)||(contacts[n].profile?.displayName||'').toLowerCase().includes(q))
+    .sort((a,b)=>chatTitle('contact',a).localeCompare(chatTitle('contact',b),undefined,{sensitivity:'base'}));
+  box.innerHTML='';
+  names.forEach(name=>{
+    const c=contacts[name];
+    const b=document.createElement('button');
+    b.type='button';
+    b.className='contact';
+    b.innerHTML=`<span class="avatar">${c.profile?.avatar||'💬'}${c.online?'<span class="dot"></span>':''}</span>
+      <span class="grow"><div class="name"></div><div class="preview"></div></span>`;
+    b.querySelector('.name').textContent=chatTitle('contact',name)+(blocked.has(name)?' 🚫':'');
+    const preview=b.querySelector('.preview');
+    preview.textContent=c.online?'Online':'@'+name;
+    if(c.online)preview.classList.add('online');
+    b.onclick=()=>select({kind:'contact',id:name});
+    b.oncontextmenu=e=>{e.preventDefault(); openChatActions('contact',name)};
+    box.append(b);
+  });
+  $('contactsCount').textContent=names.length?String(names.length):'';
+  if(!names.length)box.innerHTML=q
+    ?'<div class="chatEmpty"><strong>No matches</strong><p>Try a different name or username.</p></div>'
+    :'<div class="chatEmpty"><strong>No contacts yet</strong><p>Add someone by username to keep them here.</p></div>';
 }
 function renderChatHeader(){
   const avatar=$('chatAvatar');
@@ -318,10 +345,11 @@ function setDashboardOpen(open){
   document.body.classList.toggle('dash-open',open);
   $('adminBtn').classList.toggle('active',open);
   if(open){
-    ['railChats','railInvites','railSettings'].forEach(id=>$(id).classList.remove('active'));
+    ['railChats','railContacts','railInvites','railSettings'].forEach(id=>$(id).classList.remove('active'));
   }else{
-    const view=!$('settingsView').classList.contains('hidden')?'settings':!$('invitesView').classList.contains('hidden')?'invites':'chats';
+    const view=!$('settingsView').classList.contains('hidden')?'settings':!$('invitesView').classList.contains('hidden')?'invites':!$('contactsView').classList.contains('hidden')?'contacts':'chats';
     $('railChats').classList.toggle('active',view==='chats');
+    $('railContacts').classList.toggle('active',view==='contacts');
     $('railInvites').classList.toggle('active',view==='invites');
     $('railSettings').classList.toggle('active',view==='settings');
   }
@@ -1383,12 +1411,15 @@ function syncFab(){
 function showSidebarView(view){
   if(document.body.classList.contains('dash-open')) setDashboardOpen(false);
   $('chatsView').classList.toggle('hidden',view!=='chats');
+  $('contactsView').classList.toggle('hidden',view!=='contacts');
   $('invitesView').classList.toggle('hidden',view!=='invites');
   $('settingsView').classList.toggle('hidden',view!=='settings');
   $('railChats').classList.toggle('active',view==='chats');
+  $('railContacts').classList.toggle('active',view==='contacts');
   $('railInvites').classList.toggle('active',view==='invites');
   $('railSettings').classList.toggle('active',view==='settings');
   if(view!=='chats') closeCompose();
+  if(view==='contacts') renderContactBook();
   if(view==='invites')loadInvites();
   if(view==='settings') fillSettings();
   syncFab();
@@ -1400,7 +1431,22 @@ function fillSettings(){
   $('settingsAdmin').classList.toggle('hidden',me.role!=='admin');
 }
 $('railChats').onclick=()=>{showSidebarView('chats');setBottomNav('chats')};
+$('railContacts').onclick=()=>{showSidebarView('contacts');setBottomNav('contacts')};
 $('railInvites').onclick=()=>{showSidebarView('invites');setBottomNav('invites')};
+$('contactSearch').addEventListener('input',renderContactBook);
+$('addContactForm').onsubmit=async e=>{
+  e.preventDefault();
+  const hint=$('contactBookHint');
+  try{
+    const n=$('contactBookName').value.trim().toLowerCase().replace(/^@/,'');
+    if(!n)throw new Error('Enter a username');
+    if(n===me.username)throw new Error('That is you');
+    await ensureContact(n);
+    $('contactBookName').value='';
+    hint.textContent='Added @'+n;
+    renderContactBook();
+  }catch(err){hint.textContent=err.message}
+};
 $('railSettings').onclick=()=>{showSidebarView('settings');setBottomNav('settings')};
 $('settingsExport').onclick=()=>$('exportVault').click();
 $('settingsLock').onclick=()=>$('lock').click();
@@ -1426,7 +1472,7 @@ document.querySelectorAll('.bottomNavBtn').forEach(btn=>{
     closeCompose();
     setBottomNav(view);
     syncFab();
-    showSidebarView(view==='invites'||view==='settings'?view:'chats');
+    showSidebarView(view==='invites'||view==='settings'||view==='contacts'?view:'chats');
     if(view==='chats'){$('chatSearch').focus({preventScroll:true});window.scrollTo(0,0)}
     if(view==='new'){openCompose()}
 
