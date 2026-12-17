@@ -23,24 +23,27 @@ COREDNS_COREFILE="${COREDNS_COREFILE:-/opt/wireguard/coredns/Corefile}"
 }
 
 mkdir -p "$DEST"
-KEEP_DATA=""
-if [[ -f "$DEST/server/data.json" ]]; then
-  KEEP_DATA="$(mktemp)"
-  cp -a "$DEST/server/data.json" "$KEEP_DATA"
-fi
+KEEP_DIR="$(mktemp -d)"
+for item in server/data.json server/data.json.migrated server/interchat.db server/interchat.db-wal server/interchat.db-shm backups .turn.env .vapid.env; do
+  if [[ -e "$DEST/$item" ]]; then
+    mkdir -p "$KEEP_DIR/$(dirname "$item")"
+    cp -a "$DEST/$item" "$KEEP_DIR/$item"
+  fi
+done
 
 find "$DEST" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
 cp -a "$SRC"/. "$DEST"/
-mkdir -p "$DEST/server"
-if [[ -n "$KEEP_DATA" ]]; then
-  cp -a "$KEEP_DATA" "$DEST/server/data.json"
-  rm -f "$KEEP_DATA"
+mkdir -p "$DEST/server" "$DEST/backups"
+if [[ -d "$KEEP_DIR" ]]; then
+  cp -a "$KEEP_DIR"/. "$DEST"/
+  rm -rf "$KEEP_DIR"
 fi
+(cd "$DEST" && npm install --omit=dev)
 
 cat >"$UNIT" <<UNIT
 [Unit]
 Description=Interchat site (${DOMAIN})
-After=network-online.target
+After=network-online.target coturn.service
 Wants=network-online.target
 
 [Service]
@@ -49,7 +52,10 @@ WorkingDirectory=${DEST}
 Environment=PORT=${PORT}
 Environment=NODE_ENV=production
 Environment=DATA_FILE=${DEST}/server/data.json
+Environment=DB_FILE=${DEST}/server/interchat.db
+Environment=BACKUP_DIR=${DEST}/backups
 EnvironmentFile=-${DEST}/.turn.env
+EnvironmentFile=-${DEST}/.vapid.env
 ExecStart=/usr/bin/node ${DEST}/server/server.js
 Restart=on-failure
 RestartSec=3

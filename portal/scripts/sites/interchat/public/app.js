@@ -140,7 +140,23 @@ async function sendEnvelope(to,type,obj,groupId=null){
   if(type==='message'&&!groupId&&dc?.readyState==='open'&&current?.kind==='contact'&&current.id===to){
     dc.send(JSON.stringify(env)); return 'p2p';
   }
-  await api('/api/messages',{method:'POST',body:JSON.stringify({to,type,groupId,...env})}); return 'relay';
+  const notify = type==='message' || (obj?.kind==='call-signal' && !!(obj.signal?.sdp || obj.signal?.hangup));
+  await api('/api/messages',{method:'POST',body:JSON.stringify({to,type,groupId,notify,...env})}); return 'relay';
+}
+async function enablePush(){
+  try{
+    if(!('serviceWorker' in navigator) || !('PushManager' in window) || !me) return;
+    const perm = await Notification.requestPermission();
+    if(perm!=='granted') return;
+    const {publicKey}=await api('/api/push/key');
+    if(!publicKey) return;
+    const reg=await navigator.serviceWorker.ready;
+    const padded=publicKey.replace(/-/g,'+').replace(/_/g,'/')+'='.repeat((4-publicKey.length%4)%4);
+    const key=Uint8Array.from(atob(padded), c=>c.charCodeAt(0));
+    let sub=await reg.pushManager.getSubscription();
+    if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:key});
+    await api('/api/push/subscribe',{method:'POST',body:JSON.stringify(sub)});
+  }catch(e){console.warn('push subscribe failed', e)}
 }
 // ---- Chat list + rendering
 const chatObj=()=>current?(current.kind==='group'?groups[current.id]:contacts[current.id]):null;
@@ -1040,7 +1056,7 @@ async function start(){
   $('adminBtn').classList.toggle('hidden',me.role!=='admin');
   $('bottomAdminBtn').classList.toggle('hidden',me.role!=='admin');
   $('adminBadge').classList.toggle('hidden',me.role!=='admin');
-  renderContacts(); poll(); heartbeat(); loadIceConfig();
+  renderContacts(); poll(); heartbeat(); loadIceConfig(); enablePush();
   setInterval(poll,700); setInterval(heartbeat,10000);
 }
 const hint=localStorage.getItem('loginHint');

@@ -4,15 +4,48 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const webpush = require('web-push');
+const { openStore } = require('./store');
 
 const PORT = process.env.PORT || 8080;
 const ROOT = path.join(__dirname, '..', 'public');
 const DATA_FILE = process.env.DATA_FILE || path.join(__dirname, 'data.json');
+const DB_FILE = process.env.DB_FILE || path.join(__dirname, 'interchat.db');
+const BACKUP_DIR = process.env.BACKUP_DIR || path.join(__dirname, '..', 'backups');
 const MAX_BODY = 5_000_000;              // encrypted file/voice envelopes
 const MESSAGE_TTL = 30 * 24 * 3600e3;    // undelivered ciphertext expires after 30 days
-let db = { users: {}, inbox: [], invites: [], audit: [] };
-try { db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch {}
+const store = openStore(DB_FILE, DATA_FILE);
+let db = store.load();
 db.invites ??= []; db.audit ??= [];
+const VAPID_PUBLIC = process.env.VAPID_PUBLIC || '';
+const VAPID_PRIVATE = process.env.VAPID_PRIVATE || '';
+if (VAPID_PUBLIC && VAPID_PRIVATE) {
+  webpush.setVapidDetails(process.env.VAPID_SUBJECT || 'mailto:admin@interchat.vpstruelord.com', VAPID_PUBLIC, VAPID_PRIVATE);
+}
+async function notifyUser(username, payload) {
+  if (!VAPID_PUBLIC || !VAPID_PRIVATE) return;
+  const subs = store.listPush(username);
+  await Promise.all(subs.map(async row => {
+    try {
+      await webpush.sendNotification({
+        endpoint: row.endpoint,
+        keys: { p256dh: row.p256dh, auth: row.auth },
+      }, JSON.stringify(payload));
+    } catch (err) {
+      if (err && (err.statusCode === 404 || err.statusCode === 410)) store.deletePush(row.endpoint);
+    }
+  }));
+}
+async function backupNow() {
+  try {
+    const dest = await store.backup(BACKUP_DIR, 48);
+    console.log('backup', dest);
+  } catch (err) {
+    console.error('backup failed', err.message || err);
+  }
+}
+backupNow();
+setInterval(backupNow, 60 * 60 * 1000);
 const STARTED_AT=Date.now();
 const ADMIN_USERNAME=(process.env.ADMIN_USERNAME||'').trim().toLowerCase();
 // Migration: guarantee an admin exists. ADMIN_USERNAME wins; otherwise earliest account.
@@ -24,8 +57,9 @@ const ADMIN_USERNAME=(process.env.ADMIN_USERNAME||'').trim().toLowerCase();
     db.users[first].role='admin';
   }
 })();
+store.save(db);
 function audit(actor,action,target){db.audit.push({id:crypto.randomUUID(),actor,action,target,ts:Date.now()});db.audit=db.audit.slice(-500)}
-const save = () => fs.writeFileSync(DATA_FILE, JSON.stringify(db, null, 2));
+const save = () => store.save(db);
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
 const json = (res, code, obj) => {
   res.writeHead(code, {
@@ -79,6 +113,8 @@ http.createServer(async(req,res)=>{
     db.inbox=db.inbox.filter(m=>Date.now()-m.ts<MESSAGE_TTL);
     if(url.pathname==='/api/server-info'&&req.method==='GET')
       return json(res,200,{inviteOnly:true,needsFirstAccount:Object.keys(db.users).length===0});
+    if(url.pathname==='/api/push/key'&&req.method==='GET')
+      return json(res,200,{publicKey:VAPID_PUBLIC||null});
     if(url.pathname==='/api/ice'&&req.method==='GET'){
       const host=(process.env.TURN_HOST||req.headers.host||'').split(':')[0];
       const user=process.env.TURN_USER||'';
@@ -216,13 +252,36 @@ http.createServer(async(req,res)=>{
       if(!me) return json(res,401,{error:'Not signed in'});
       db.users[me].lastSeen=Date.now(); save(); return json(res,200,{ok:true});
     }
+    if(url.pathname==='/api/push/subscribe'&&req.method==='POST'){
+      if(!me) return json(res,401,{error:'Not signed in'});
+      const sub=await body(req);
+      if(!sub?.endpoint||!sub?.keys?.p256dh||!sub?.keys?.auth) return json(res,400,{error:'Invalid subscription'});
+      store.upsertPush(me, sub);
+      return json(res,200,{ok:true});
+    }
+    if(url.pathname==='/api/push/unsubscribe'&&req.method==='POST'){
+      if(!me) return json(res,401,{error:'Not signed in'});
+      const {endpoint}=await body(req);
+      store.deletePushForUser(me, endpoint||null);
+      return json(res,200,{ok:true});
+    }
     if(url.pathname==='/api/messages'&&req.method==='POST'){
       if(!me) return json(res,401,{error:'Not signed in'});
-      const {to,type,iv,ciphertext,groupId}=await body(req);
+      const {to,type,iv,ciphertext,groupId,notify}=await body(req);
       if(!db.users[to]||!iv||!ciphertext) return json(res,400,{error:'Recipient, iv and ciphertext required'});
       if(db.inbox.filter(m=>m.to===to).length>1000) return json(res,429,{error:'Recipient mailbox full'});
       const msg={id:crypto.randomUUID(),from:me,to,type:type||'message',groupId:groupId||null,iv,ciphertext,ts:Date.now()};
-      db.inbox.push(msg); save(); return json(res,201,{id:msg.id});
+      db.inbox.push(msg); save();
+      const shouldNotify = notify===true || (notify!==false && (type||'message')==='message');
+      if(shouldNotify){
+        const isCall = notify===true && (type||'')==='signal';
+        notifyUser(to, {
+          title: isCall ? 'Incoming call' : 'Interchat',
+          body: isCall ? `@${me} is calling` : `New message from @${me}`,
+          url: '/',
+        }).catch(()=>{});
+      }
+      return json(res,201,{id:msg.id});
     }
     if(url.pathname==='/api/inbox'&&req.method==='GET'){
       if(!me) return json(res,401,{error:'Not signed in'});

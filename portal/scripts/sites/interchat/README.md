@@ -75,6 +75,7 @@ A full sign-in / create-account page: branded split layout, tabs, username avail
 Requirements: Node.js 18+.
 ```bash
 cd interchat
+npm install
 npm start
 ```
 Open http://localhost:8080 in two browsers (or one normal + one private window):
@@ -85,7 +86,7 @@ Open http://localhost:8080 in two browsers (or one normal + one private window):
 ## Put it online
 Deploy this folder to any Node host (Render, Railway, Fly.io, a VPS) and use the HTTPS URL.
 HTTPS is required: browsers only allow WebCrypto/WebRTC/service workers on secure origins (localhost is the exception).
-Set `PORT` if your host requires it. Server data (public keys + encrypted mailbox) is in `server/data.json` — back it up, and use a real database before real users.
+Set `PORT` if your host requires it. Server data (public keys + encrypted mailbox) is in `server/interchat.db`. On first start the server migrates a legacy `server/data.json` if present, then writes hourly backups to `backups/` (keeps 48). Push notifications need `VAPID_PUBLIC` and `VAPID_PRIVATE`.
 
 ## Build phone apps from the same code
 ```bash
@@ -113,5 +114,6 @@ This is a working prototype, **not** an audited production messenger:
 
 ## Layout
 - `public/` — web + PWA + Capacitor app client (`app.js` is the crypto/chat logic)
-- `server/server.js` — dependency-free Node relay/mailbox (ciphertext only)
+- `server/server.js` — Node relay/mailbox (ciphertext only), SQLite store, Web Push
+- `server/store.js` — SQLite persistence, one-time `data.json` migration, backups
 - `tests/crypto.test.mjs` — Alice/Bob encrypt-decrypt round-trip test (`npm test`)
