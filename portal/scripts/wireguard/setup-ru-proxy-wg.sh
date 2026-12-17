@@ -126,27 +126,25 @@ del_comment filter INPUT
 del_comment filter FORWARD
 del_comment nat PREROUTING
 
-# Handshake
+# Handshake stays reachable on the public UDP port.
 iptables -I INPUT 1 -p udp --dport "$PORT" -m comment --comment "$COMMENT" -j ACCEPT
-# DNS for clients on this pathway
+# Clients on this path may only use DNS and the redirected proxy port.
+# Insert the deny first so the allows below land above it.
+iptables -I INPUT 1 -i "$IFACE" -m comment --comment "$COMMENT" -j DROP
 iptables -I INPUT 1 -i "$IFACE" -p udp -d "$DNS_IP" --dport 53 -m comment --comment "$COMMENT" -j ACCEPT
 iptables -I INPUT 1 -i "$IFACE" -p tcp -d "$DNS_IP" --dport 53 -m comment --comment "$COMMENT" -j ACCEPT
-# Redirected TCP lands on the Xray SOCKS dokodemo port
 iptables -I INPUT 1 -i "$IFACE" -p tcp --dport "$DOKO_PORT" -m comment --comment "$COMMENT" -j ACCEPT
 iptables -I INPUT 1 -d "$PUBLIC_IP" -p tcp --dport "$DOKO_PORT" -m comment --comment "$COMMENT" -j DROP
 iptables -I INPUT 1 -i "$PUBLIC_IF" -p tcp --dport "$DOKO_PORT" -m comment --comment "$COMMENT" -j DROP
 
-# TCP web traffic from this WireGuard subnet goes to Xray, then the Russian proxy.
+# Every client TCP connection, including private destinations, goes to the Russian proxy.
+# DNS is the only TCP exception, and it stays on the VPS resolver.
 iptables -t nat -I PREROUTING 1 -i "$IFACE" -p tcp -m comment --comment "$COMMENT" -j REDIRECT --to-ports "$DOKO_PORT"
-for cidr in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8 "$PUBLIC_IP/32"; do
-  iptables -t nat -I PREROUTING 1 -i "$IFACE" -p tcp -d "$cidr" -m comment --comment "$COMMENT" -j RETURN
-done
+iptables -t nat -I PREROUTING 1 -i "$IFACE" -p tcp -d "$DNS_IP" --dport 53 -m comment --comment "$COMMENT" -j RETURN
 
-# Keep replies and DNS working, but do not let other UDP leave from the VPS IP.
-iptables -I FORWARD 1 -i "$IFACE" -p udp -m comment --comment "$COMMENT" -j DROP
-iptables -I FORWARD 1 -o "$IFACE" -m comment --comment "$COMMENT" -j ACCEPT
-iptables -I FORWARD 1 -i "$IFACE" -p udp -d "$DNS_IP" --dport 53 -m comment --comment "$COMMENT" -j ACCEPT
-iptables -I FORWARD 1 -i "$IFACE" -p tcp -m comment --comment "$COMMENT" -j ACCEPT
+# Do not forward client traffic onto the VPS, LAN, or public internet.
+iptables -I FORWARD 1 -i "$IFACE" -m comment --comment "$COMMENT" -j DROP
+iptables -I FORWARD 1 -o "$IFACE" -m comment --comment "$COMMENT" -j DROP
 EOF
 chmod 700 "$DIR/route.sh"
 
