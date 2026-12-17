@@ -1,0 +1,7 @@
+[Unit]
+Description=Send Plex container internet through the VPN
+After=network-online.target openvpn-client@proxmox.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/plex-egress.sh

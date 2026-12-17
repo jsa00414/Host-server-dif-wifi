@@ -1,0 +1,12 @@
+[Unit]
+Description=Ensure Elements USB mounted and Plex LXC 101 running
+After=network-online.target local-fs.target pve-guests.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/plex-ct-autostart.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

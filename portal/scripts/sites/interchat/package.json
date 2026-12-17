@@ -1,0 +1,19 @@
+{
+  "name": "interchat",
+  "version": "0.25.0",
+  "private": true,
+  "scripts": {
+    "start": "node server/server.js",
+    "test": "node tests/crypto.test.mjs"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.0.0",
+    "better-sqlite3": "^11.8.1",
+    "web-push": "^3.6.7"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0",
+    "@capacitor/android": "^6.0.0",
+    "@capacitor/ios": "^6.0.0"
+  }
+}

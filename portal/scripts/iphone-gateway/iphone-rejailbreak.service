@@ -1,0 +1,9 @@
+[Unit]
+Description=Re-run palera1n when the iPhone is in DFU after a restart
+After=usbmuxd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/iphone-rejailbreak.sh
+TimeoutStartSec=520
+Nice=10

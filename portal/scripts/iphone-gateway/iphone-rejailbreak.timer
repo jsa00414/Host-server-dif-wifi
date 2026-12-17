@@ -1,0 +1,11 @@
+[Unit]
+Description=Watch for an iPhone restart that dropped the jailbreak
+
+[Timer]
+OnBootSec=30
+OnUnitActiveSec=15s
+AccuracySec=2
+Persistent=false
+
+[Install]
+WantedBy=timers.target

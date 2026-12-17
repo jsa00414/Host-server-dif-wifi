@@ -1,0 +1,9 @@
+node_modules/
+server/data.json
+server/data.json.migrated
+server/interchat.db
+server/interchat.db-wal
+server/interchat.db-shm
+backups/
+.turn.env
+.vapid.env
