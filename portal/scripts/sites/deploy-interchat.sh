@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Deploy Interchat to INTERЧАТ.vpstruelord.com (punycode xn--inter-8ve0kpb.vpstruelord.com).
+# Deploy Interchat to interchat.vpstruelord.com.
 # Usage (on VPS as root):
 #   bash /opt/wireguard/port-forward-ui/scripts/sites/deploy-interchat.sh
 set -euo pipefail
@@ -9,7 +9,8 @@ SRC="${INTERCHAT_SRC:-$ROOT/interchat}"
 DEST="${INTERCHAT_DEST:-/opt/sites/interchat}"
 PORT="${INTERCHAT_PORT:-3018}"
 # Public hostname in punycode so Caddy/DNS/TLS all agree.
-DOMAIN="${INTERCHAT_DOMAIN:-xn--inter-8ve0kpb.vpstruelord.com}"
+DOMAIN="${INTERCHAT_DOMAIN:-interchat.vpstruelord.com}"
+LEGACY_DOMAIN="${INTERCHAT_LEGACY_DOMAIN:-xn--inter-8ve0kpb.vpstruelord.com}"
 CADDYFILE="${CADDYFILE_PATH:-/opt/truemail/Caddyfile}"
 UNIT=/etc/systemd/system/interchat-site.service
 VPS_IP="${VPS_PUBLIC_IP:-74.208.76.213}"
@@ -67,11 +68,12 @@ curl -fsS -o /dev/null -w "local=%{http_code}\n" "http://127.0.0.1:${PORT}/"
 curl -fsS "http://127.0.0.1:${PORT}/api/server-info"
 echo
 
-python3 - "$CADDYFILE" "$DOMAIN" "$PORT" <<'PY'
+python3 - "$CADDYFILE" "$DOMAIN" "$PORT" "$LEGACY_DOMAIN" <<'PY'
 import pathlib, sys
 path = pathlib.Path(sys.argv[1])
 domain = sys.argv[2]
 port = sys.argv[3]
+legacy = sys.argv[4]
 text = path.read_text(encoding="utf-8") if path.is_file() else ""
 begin = "# BEGIN INTERCHAT-SITE"
 end = "# END INTERCHAT-SITE"
@@ -89,6 +91,9 @@ block = f"""{begin}
 		Referrer-Policy strict-origin-when-cross-origin
 		Content-Security-Policy "frame-ancestors *"
 	}}
+}}
+{legacy} {{
+	redir https://{domain}{{uri}} 308
 }}
 {end}
 """
@@ -207,4 +212,4 @@ else
   echo "CF_API_TOKEN/CF_ZONE_ID missing — set DNS for ${DOMAIN} manually to ${VPS_IP}"
 fi
 
-echo "Done. https://INTERЧАТ.vpstruelord.com/  (https://${DOMAIN}/)"
+echo "Done. https://${DOMAIN}/"
