@@ -90,6 +90,9 @@ details summary{cursor:pointer;color:var(--muted);padding:7px 0;font-size:.9rem;
 .chatHeader{display:flex;align-items:center;gap:10px;padding:14px 20px;background:var(--surface);border-bottom:1px solid var(--line)}
 .chatHeadText{flex:1;min-width:0}
 #chatTitle{font-size:1.12rem;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#chatSubtitle{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.presenceDot{width:8px;height:8px;border-radius:50%;background:#c5cdd8;flex:none}
+.presenceDot.on{background:#22c55e}
 .typing{color:var(--brand2);font-weight:600;min-height:1em}
 .headActions{display:flex;gap:4px;align-items:center}
 .iconBtn{background:transparent;color:var(--brand2);border-radius:50%;width:44px;height:44px;padding:0;font-size:1.18rem;

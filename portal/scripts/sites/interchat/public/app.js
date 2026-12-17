@@ -207,15 +207,38 @@ function renderContacts(){
   });
   if(!box.children.length)box.innerHTML='<p class="small" style="padding:18px">No chats yet. Tap ✏️ to start one by username.</p>';
 }
+function renderChatSubtitle(){
+  const el=$('chatSubtitle');
+  el.replaceChildren();
+  if(!current){el.textContent='Select a chat to start messaging';return}
+  if(current.kind==='group'){
+    el.textContent=groups[current.id].members.map(m=>'@'+m).join(', ');
+    return;
+  }
+  const c=contacts[current.id]||{};
+  const display=c.profile?.displayName;
+  if(display&&display!==current.id) el.append(display+' · ');
+  const dot=document.createElement('span');
+  dot.className='presenceDot'+(c.online?' on':'');
+  dot.setAttribute('aria-hidden','true');
+  el.append(dot, document.createTextNode(c.online?' online':' offline'), document.createTextNode(' · 🔒 encrypted'));
+}
+async function refreshContactPresence(name){
+  try{
+    const u=await api('/api/users/'+encodeURIComponent(name));
+    if(!contacts[name])return;
+    contacts[name].online=!!u.online;
+    contacts[name].lastSeen=u.lastSeen||contacts[name].lastSeen;
+    contacts[name].profile=u.profile||contacts[name].profile;
+    if(current?.kind==='contact'&&current.id===name) renderChatSubtitle();
+  }catch{}
+}
 async function select(c){
   current=c; document.body.classList.add('chat-open'); replyTo=null; $('replyBar').classList.add('hidden');
   const isGroup=c.kind==='group';
   $('chatTitle').textContent=isGroup?'👥 '+groups[c.id].name:(contacts[c.id].profile?.avatar||'💬')+' @'+c.id;
-  $('chatSubtitle').textContent=isGroup
-    ?groups[c.id].members.map(m=>'@'+m).join(', ')
-    :(contacts[c.id].profile?.displayName&&contacts[c.id].profile.displayName!==c.id
-        ?contacts[c.id].profile.displayName+' · ':'')
-      +(contacts[c.id].online?'🟢 online':'⚪ offline')+' · 🔒 encrypted';
+  renderChatSubtitle();
+  if(!isGroup) refreshContactPresence(c.id);
   ['text','send','record'].forEach(id=>$(id).disabled=false);
   ['connectP2P','audioCall','videoCall'].forEach(id=>$(id).disabled=isGroup);
   $('blockBtn').classList.toggle('hidden',isGroup);
@@ -334,8 +357,10 @@ async function heartbeat(){
     for(const name of Object.keys(contacts)){
       const u=await api('/api/users/'+encodeURIComponent(name));
       contacts[name].online=u.online;
+      contacts[name].lastSeen=u.lastSeen||contacts[name].lastSeen;
     }
     renderContacts();
+    renderChatSubtitle();
   }catch{}
 }
 setInterval(()=>{ // disappearing messages cleanup
