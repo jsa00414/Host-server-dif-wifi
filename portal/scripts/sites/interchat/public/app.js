@@ -1,5 +1,9 @@
 // ɨռȶɛʀчат v2 client: web + PWA + Capacitor app share this file.
 const $=id=>document.getElementById(id);
+function setIcon(el,name){
+  if(!el)return;
+  el.innerHTML=`<svg class="icon" aria-hidden="true"><use href="#i-${name}"></use></svg>`;
+}
 const enc=new TextEncoder(), dec=new TextDecoder();
 const b64=buf=>{const u=new Uint8Array(buf);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode(...u.subarray(i,i+32768));return btoa(s)};
 const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -223,7 +227,7 @@ function renderContacts(){
         ()=>select({kind:'group',id}),
         ()=>openChatActions('group',id));
   });
-  if(!box.children.length)box.innerHTML='<p class="small" style="padding:18px">No chats yet. Tap ✏️ to start one by username.</p>';
+  if(!box.children.length)box.innerHTML='<p class="small" style="padding:18px">No chats yet. Tap New to start one by username.</p>';
 }
 function renderChatHeader(){
   const avatar=$('chatAvatar');
@@ -364,7 +368,7 @@ function clearOpenChat(){
   $('replyBar').classList.add('hidden');
   document.body.classList.remove('chat-open');
   syncFab();
-  $('messages').innerHTML=`<div class="welcome"><div class="welcomeIcon">🔐</div><h2>Your messages are end-to-end encrypted</h2><p>Select a chat on the left, or start a new one by username.<br>Tap a message to reply, react, or delete it.</p></div>`;
+  $('messages').innerHTML=`<div class="welcome"><div class="welcomeIcon"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg></div><h2>Your messages are end-to-end encrypted</h2><p>Select a chat on the left, or start a new one by username.<br>Tap a message to reply, react, or delete it.</p></div>`;
   ['text','send','record','connectP2P','audioCall','videoCall'].forEach(id=>$(id).disabled=true);
   renderChatHeader();
 }
@@ -654,13 +658,14 @@ function showCallView(name,status,video){
   $('muteBtn').classList.remove('off'); $('cameraBtn').classList.remove('off');
   $('cameraAction').style.display=video?'':'none';
   $('flipAction').style.display=video?'':'none';
-  $('muteIcon').textContent='🎙️';
+  setIcon($('muteIcon'),'mic');
+  setIcon($('cameraIcon'),'video');
   $('muteLabel').textContent='Mute';
 }
 function callConnected(){
   $('callView').classList.add('connected');
   if(callVideo)$('callView').classList.add('video-on');
-  $('callStatus').textContent='Connected · 🔒 encrypted';
+  $('callStatus').textContent='Connected · encrypted';
   if(callStartedAt)return;
   callStartedAt=Date.now();
   $('callTimer').classList.remove('hidden');
@@ -782,11 +787,11 @@ async function refreshServerInfo(){
     serverNeedsFirstAccount=!!r.needsFirstAccount;
   }catch{serverNeedsFirstAccount=false}
   if(serverNeedsFirstAccount){
-    $('inviteLegend').textContent='🛠️ Set up this server';
+    $('inviteLegend').textContent='Set up this server';
     $('inviteIntro').textContent='This is a brand-new server with no accounts yet, so no invite code is needed. The first account you create becomes the admin and can invite everyone else.';
     $('inviteHint').textContent='Leave the invite code blank and tap Next.';
   }else{
-    $('inviteLegend').textContent='🎟️ Enter your invite code';
+    $('inviteLegend').textContent='Enter your invite code';
     $('inviteIntro').textContent='ɨռȶɛʀчат is invite-only. Ask someone who already has an account for a code.';
     $('inviteHint').textContent='Codes look like INTER-XXXX-XXXX and work once.';
   }
@@ -1053,13 +1058,14 @@ $('muteBtn').onclick=()=>{
   const track=localStream?.getAudioTracks()[0]; if(!track)return;
   track.enabled=!track.enabled;
   $('muteBtn').classList.toggle('off',!track.enabled);
-  $('muteIcon').textContent=track.enabled?'🎙️':'🔇';
+  setIcon($('muteIcon'), track.enabled?'mic':'mic-off');
   $('muteLabel').textContent=track.enabled?'Mute':'Unmute';
 };
 $('cameraBtn').onclick=()=>{
   const track=localStream?.getVideoTracks()[0]; if(!track)return;
   track.enabled=!track.enabled;
   $('cameraBtn').classList.toggle('off',!track.enabled);
+  setIcon($('cameraIcon'), track.enabled?'video':'video-off');
   $('localVideo').style.display=track.enabled?'':'none';
 };
 $('flipBtn').onclick=async()=>{
@@ -1086,7 +1092,7 @@ $('fileInput').onchange=async e=>{
 };
 $('record').onclick=async()=>{
   try{
-    if(recorder?.state==='recording'){recorder.stop();$('record').textContent='🎙️';return}
+    if(recorder?.state==='recording'){recorder.stop();setIcon($('record'),'mic');return}
     const stream=await navigator.mediaDevices.getUserMedia({audio:true});
     recorder=new MediaRecorder(stream); recordChunks=[];
     recorder.ondataavailable=e=>recordChunks.push(e.data);
@@ -1095,7 +1101,7 @@ $('record').onclick=async()=>{
       const blob=new Blob(recordChunks,{type:recorder.mimeType||'audio/webm'});
       await sendFile(new File([blob],'voice-note.webm',{type:blob.type}));
     };
-    recorder.start(); $('record').textContent='⏹️ Stop';
+    recorder.start(); setIcon($('record'),'stop');
   }catch(e){alert(e.message)}
 };
 async function loadInvites(){
@@ -1305,7 +1311,7 @@ async function start(){
   await loadPrivate();
   $('auth').classList.add('hidden'); $('app').classList.remove('hidden');
   $('myAvatar').textContent=me.profile?.avatar||'💬';
-  $('status').textContent='@'+me.username+' · 🔒 encrypted';
+  $('status').textContent='@'+me.username+' · encrypted';
   try{const self=await api('/api/users/'+encodeURIComponent(me.username));me.role=self.role||me.role}catch{}
   $('adminBtn').classList.toggle('hidden',me.role!=='admin');
   $('bottomAdminBtn').classList.toggle('hidden',me.role!=='admin');

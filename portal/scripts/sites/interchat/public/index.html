@@ -1,22 +1,45 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=37">
+<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=38">
 <script>
 try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boot-pending')}catch(e){}
 </script></head>
 <body>
+<svg xmlns="http://www.w3.org/2000/svg" class="iconSprite" aria-hidden="true">
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 6.2A2.7 2.7 0 0 1 7.7 3.5h8.6A2.7 2.7 0 0 1 19 6.2v6.1a2.7 2.7 0 0 1-2.7 2.7H10l-4.2 3.4V15H7.7A2.7 2.7 0 0 1 5 12.3z"/></symbol>
+  <symbol id="i-invite" viewBox="0 0 24 24"><path d="M4.5 8.2 12 4.5l7.5 3.7v7.6L12 19.5 4.5 15.8z"/><path d="M12 4.5v15"/><path d="M4.5 8.2 12 12l7.5-3.8"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M7.2 3.8h2.4l1.2 3.4-1.6 1.2a12.5 12.5 0 0 0 6.4 6.4l1.2-1.6 3.4 1.2v2.4c0 .9-.7 1.7-1.6 1.8A15.8 15.8 0 0 1 3.4 5.4c.1-.9.9-1.6 1.8-1.6z"/></symbol>
+  <symbol id="i-phone-down" viewBox="0 0 24 24"><path d="M4.2 14.2c4.8-4.2 10.8-4.2 15.6 0"/><path d="M7.2 15.6 5.4 18.4"/><path d="M16.8 15.6 18.6 18.4"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="3.5" y="7" width="11.5" height="10" rx="2"/><path d="m15 10.2 5-2.4v8.4l-5-2.4z"/></symbol>
+  <symbol id="i-video-off" viewBox="0 0 24 24"><path d="M3.5 8.2A2 2 0 0 1 5.5 7H13v8.8"/><path d="m15 10.2 5-2.4v8.4l-5-2.4z"/><path d="m4 4 16 16"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 19 6.2v5.3c0 4.3-2.8 7.3-7 8.9-4.2-1.6-7-4.6-7-8.9V6.2z"/><path d="m9.2 12 1.9 1.9 3.8-3.8"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9" rx="2"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="18" r="1.3" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-attach" viewBox="0 0 24 24"><path d="M8.5 12.5 14 7a3 3 0 0 1 4.2 4.2l-7.4 7.4a4.2 4.2 0 0 1-6-6l7.1-7.1"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="10" rx="3"/><path d="M6.5 11.5a5.5 5.5 0 0 0 11 0"/><path d="M12 17v3.5"/></symbol>
+  <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="M9 8.2V7a3 3 0 0 1 5.6-1.5"/><path d="M15 11.2V13a3 3 0 0 1-4.4 2.6"/><path d="M6.5 11.5a5.5 5.5 0 0 0 8.7 4.4"/><path d="M12 17v3.5"/><path d="m4 4 16 16"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4.5 12 19 5.5 14.2 19l-2.4-5.3z"/><path d="M11.8 13.7 19 5.5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-4.9"/><path d="M19 5.5V10h-4.5"/></symbol>
+  <symbol id="i-flip" viewBox="0 0 24 24"><path d="M7 7h7.5A3.5 3.5 0 0 1 18 10.5V12"/><path d="m15.5 5 2.5 2.5L15.5 10"/><path d="M17 17H9.5A3.5 3.5 0 0 1 6 13.5V12"/><path d="m8.5 19-2.5-2.5L8.5 14"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3"/><path d="M3.8 18.5c.6-2.6 2.6-4 5.2-4s4.6 1.4 5.2 4"/><circle cx="16.2" cy="9.5" r="2.4"/><path d="M15.2 14.6c1.8.3 3.2 1.5 3.8 3.9"/></symbol>
+</svg>
 
 <!-- LOGIN -->
 <section id="auth" class="loginPage">
-  <div class="loginTop"><div class="brand"><span class="brandIcon">🔐</span><span>ɨռȶɛʀчат</span></div><p class="tagline">Private by design. Simple by default.</p></div>
+  <div class="loginTop"><div class="brand"><span class="brandIcon"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg></span><span>ɨռȶɛʀчат</span></div><p class="tagline">Private by design. Simple by default.</p></div>
   <div class="loginCard">
     <div class="loginHero">
       <h1>Message privately.</h1>
       <p>End-to-end encrypted chats, groups, files, voice notes and calls — on web and phone.</p>
       <ul class="features">
-        <li>🛡️ Private keys never leave your device</li>
-        <li>👥 Encrypted group chats</li>
-        <li>📞 Peer-to-peer audio &amp; video calls</li>
-        <li>⏳ Disappearing messages</li>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg> Private keys never leave your device</li>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg> Encrypted group chats</li>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg> Peer-to-peer audio &amp; video calls</li>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg> Disappearing messages</li>
       </ul>
       <p class="small">The server relays ciphertext only. It cannot read your messages.</p>
     </div>
@@ -58,7 +81,7 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
         </ol>
 
         <fieldset class="signupStep" data-step="1">
-          <legend id="inviteLegend">🎟️ Enter your invite code</legend>
+          <legend id="inviteLegend">Enter your invite code</legend>
           <p class="small" id="inviteIntro">ɨռȶɛʀчат is invite-only. Ask someone who already has an account for a code.</p>
           <label>Invite code
             <span class="passRow"><input id="inviteCode" placeholder="INTER-XXXX-XXXX" autocomplete="off" style="text-transform:uppercase">
@@ -81,7 +104,7 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
         </fieldset>
 
         <fieldset class="signupStep hidden" data-step="3">
-          <legend>🔐 Choose a passphrase</legend>
+          <legend>Choose a passphrase</legend>
           <p class="small">This encrypts your identity on this device. There is no reset — a long passphrase of several words is best.</p>
           <label>Passphrase
             <span class="passRow"><input id="newPassphrase" type="password" autocomplete="new-password">
@@ -99,7 +122,7 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
         </fieldset>
 
         <div class="stepNav">
-          <button type="button" id="stepBack" class="ghost hidden">← Back</button>
+          <button type="button" id="stepBack" class="ghost hidden">Back</button>
           <span id="stepCount" class="small">Step 1 of 4</span>
           <button type="button" id="stepNext">Next →</button>
         </div>
@@ -108,7 +131,7 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
       <hr>
       <div class="row wrap"><button id="exportVault" class="ghost" type="button">Export encrypted backup</button>
         <label class="ghost fileBtn">Import backup<input id="importVault" type="file" accept="application/json" hidden></label></div>
-      <p class="small">🔒 Identity keys are generated on this device and encrypted with your passphrase.</p>
+      <p class="small">Identity keys are generated on this device and encrypted with your passphrase.</p>
       <p class="versionBadge">ɨռȶɛʀчат · incoming call · v25</p>
     </div>
   </div>
@@ -117,42 +140,42 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
 <!-- APP SHELL -->
 <section id="app" class="appShell hidden">
   <nav class="rail" aria-label="Main">
-    <button id="railChats" class="railBtn active" title="Chats" type="button">💬</button>
-    <button id="railInvites" class="railBtn" title="Invites" type="button">🎟️</button>
-    <button class="railBtn" title="Calls start from a chat" type="button">📞</button>
-    <button id="adminBtn" class="railBtn hidden" title="Admin dashboard" type="button">🛠️</button>
+    <button id="railChats" class="railBtn active" title="Chats" type="button"><svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg></button>
+    <button id="railInvites" class="railBtn" title="Invites" type="button"><svg class="icon" aria-hidden="true"><use href="#i-invite"></use></svg></button>
+    <button class="railBtn" title="Calls start from a chat" type="button"><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg></button>
+    <button id="adminBtn" class="railBtn hidden" title="Admin dashboard" type="button"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg></button>
     <div class="railSpacer"></div>
-    <button id="lock" class="railBtn" title="Lock app" type="button">🔒</button>
+    <button id="lock" class="railBtn" title="Lock app" type="button"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg></button>
   </nav>
   <aside class="sidebar">
     <div id="chatsView" class="sideView">
       <header class="appBar">
         <div class="appBarBrand"><span>ɨռȶɛʀчат</span></div>
         <div class="appBarActions">
-          <span id="adminBadge" class="adminBadge hidden">🛠️ Admin</span>
+          <span id="adminBadge" class="adminBadge hidden"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg> Admin</span>
           <span id="myAvatar" class="myAvatar" title="Your profile">💬</span>
         </div>
       </header>
       <div class="meLine"><span id="status" class="profileText"></span></div>
       <div class="sideSearch">
-        <span class="searchIcon">🔍</span>
+        <span class="searchIcon"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg></span>
         <input id="chatSearch" placeholder="Search">
       </div>
       <div id="activeRow" class="activeRow hidden"></div>
       <h1 class="chatsTitle">Chats</h1>
       <div id="contacts" class="chatList"></div>
-      <button id="fabNew" class="fab" type="button" title="New chat" aria-label="New chat">✏️</button>
+      <button id="fabNew" class="fab" type="button" title="New chat" aria-label="New chat"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></button>
     </div>
     <div id="invitesView" class="sideView hidden">
       <header class="sideTop">
         <div class="appBar">
-          <div class="appBarBrand"><span class="appBarLogo">🎟️</span><span>Invites</span></div>
+          <div class="appBarBrand"><span class="appBarLogo"><svg class="icon" aria-hidden="true"><use href="#i-invite"></use></svg></span><span>Invites</span></div>
           <span class="brandPill">ɨռȶɛʀчат</span>
         </div>
         <p class="small">ɨռȶɛʀчат is invite-only. Generate a code and send it to the person joining — each code works once and expires in 7 days.</p>
       </header>
       <section class="inviteCard">
-        <h2>🎟️ Invite someone</h2>
+        <h2>Invite someone</h2>
         <p class="small">Generate a single-use code (valid 7 days) and send it to the person joining.</p>
         <button id="makeInvite" type="button">Generate invite code</button>
         <div id="newInvite" class="hidden">
@@ -167,7 +190,7 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
 
   <main class="chatPane">
     <div class="chatHeader">
-      <button id="backBtn" class="iconBtn backBtn" title="Back">←</button>
+      <button id="backBtn" class="iconBtn backBtn" title="Back"><svg class="icon" aria-hidden="true"><use href="#i-back"></use></svg></button>
       <div id="chatAvatar" class="chatAvatar hidden" aria-hidden="true">💬</div>
       <div class="chatHeadText">
         <div id="chatTitle">ɨռȶɛʀчат</div>
@@ -175,9 +198,9 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
         <div id="typing" class="small typing"></div>
       </div>
       <div class="headActions">
-        <button id="audioCall" class="iconBtn" title="Audio call" disabled>📞</button>
-        <button id="videoCall" class="iconBtn" title="Video call" disabled>🎥</button>
-        <details class="menu"><summary class="iconBtn" title="More">⋮</summary>
+        <button id="audioCall" class="iconBtn" title="Audio call" disabled><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg></button>
+        <button id="videoCall" class="iconBtn" title="Video call" disabled><svg class="icon" aria-hidden="true"><use href="#i-video"></use></svg></button>
+        <details class="menu"><summary class="iconBtn" title="More"><svg class="icon" aria-hidden="true"><use href="#i-more"></use></svg></summary>
           <div class="menuBody">
             <button id="connectP2P" class="ghost" type="button" disabled>Connect peer-to-peer</button>
             <label class="small">Disappearing messages
@@ -193,7 +216,7 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
 
     <div id="messages" class="messages">
       <div class="welcome">
-        <div class="welcomeIcon">🔐</div>
+        <div class="welcomeIcon"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg></div>
         <h2>Your messages are end-to-end encrypted</h2>
         <p>Select a chat on the left, or start a new one by username.<br>Click any message to react, reply, or delete it.</p>
       </div>
@@ -201,17 +224,17 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
 
     <p id="replyBar" class="replyBar hidden"></p>
     <div class="composer">
-      <label class="iconBtn fileBtn" title="Attach file">📎<input id="fileInput" type="file" hidden></label>
+      <label class="iconBtn fileBtn" title="Attach file"><svg class="icon" aria-hidden="true"><use href="#i-attach"></use></svg><input id="fileInput" type="file" hidden></label>
       <input id="text" placeholder="Type a message" disabled>
-      <button id="record" class="iconBtn" title="Voice note" disabled>🎙️</button>
-      <button id="send" class="sendBtn" title="Send" disabled>➤</button>
+      <button id="record" class="iconBtn" title="Voice note" disabled><svg class="icon" aria-hidden="true"><use href="#i-mic"></use></svg></button>
+      <button id="send" class="sendBtn" title="Send" disabled><svg class="icon" aria-hidden="true"><use href="#i-send"></use></svg></button>
     </div>
   </main>
 
 
   <div id="actionSheet" class="sheetBackdrop hidden">
     <div class="sheet actionSheet" role="dialog" aria-label="Actions">
-      <div class="sheetHead"><h2 id="actionTitle">Message</h2><button id="actionClose" class="iconBtn" type="button">✕</button></div>
+      <div class="sheetHead"><h2 id="actionTitle">Message</h2><button id="actionClose" class="iconBtn" type="button"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
       <div id="reactionBar" class="reactionBar hidden" aria-label="Reactions"></div>
       <div id="actionButtons" class="actionButtons"></div>
     </div>
@@ -219,13 +242,13 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
 
   <div id="composeSheet" class="sheetBackdrop hidden">
     <div class="sheet" role="dialog" aria-label="New chat">
-      <div class="sheetHead"><h2>New message</h2><button id="composeClose" class="iconBtn" type="button">✕</button></div>
+      <div class="sheetHead"><h2>New message</h2><button id="composeClose" class="iconBtn" type="button"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
       <label>Chat by username
         <span class="row"><span class="atSign">@</span>
         <input id="contactName" placeholder="username" autocomplete="off">
         <button id="addContact" type="button">Chat</button></span></label>
       <hr>
-      <h3>👥 New group</h3>
+      <h3>New group</h3>
       <input id="groupName" placeholder="Group name">
       <div class="row"><input id="groupMembers" placeholder="Members: bob, carol"><button id="createGroup" type="button">Create</button></div>
       <p class="small">Usernames separated by commas. The group key is encrypted for each member.</p>
@@ -233,32 +256,32 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
   </div>
   <section id="dashboard" class="dashboard hidden" aria-label="Admin dashboard">
     <div class="dashHeader">
-      <div><h2>🛠️ Admin dashboard</h2><p class="small">ɨռȶɛʀчат server overview. Message contents stay end-to-end encrypted — admins see accounts and metadata only, never message text.</p></div>
-      <div class="row"><button id="dashRefresh" class="ghost" type="button">↻ Refresh</button>
-      <button id="dashClose" type="button">← Back to chats</button></div>
+      <div><h2>Admin dashboard</h2><p class="small">ɨռȶɛʀчат server overview. Message contents stay end-to-end encrypted — admins see accounts and metadata only, never message text.</p></div>
+      <div class="row"><button id="dashRefresh" class="ghost" type="button"><svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg> Refresh</button>
+      <button id="dashClose" type="button"><svg class="icon" aria-hidden="true"><use href="#i-back"></use></svg> Back to chats</button></div>
     </div>
     <div id="statCards" class="statCards"></div>
     <div class="dashGrid">
       <div class="dashCard wide">
-        <h3>👥 Users by username</h3>
+        <h3>Users by username</h3>
         <input id="adminUserSearch" placeholder="Search @username…" autocomplete="off">
         <div class="tableWrap"><table class="dashTable"><thead><tr>
           <th>Username</th><th>Role</th><th>Status</th><th>Invited by</th><th>Joined</th><th>Actions</th>
         </tr></thead><tbody id="adminUsers"></tbody></table></div>
       </div>
       <div class="dashCard">
-        <h3>📣 Broadcast announcement</h3>
+        <h3>Broadcast announcement</h3>
         <p class="small">Sent as an encrypted message to every member.</p>
         <textarea id="broadcastText" rows="4" placeholder="Announcement for everyone…"></textarea>
         <button id="broadcastBtn" type="button">Send to all members</button>
         <p id="broadcastHint" class="small"></p>
       </div>
       <div class="dashCard">
-        <h3>🎟️ All invite codes</h3>
+        <h3>All invite codes</h3>
         <div id="adminInvites" class="small dashList"></div>
       </div>
       <div class="dashCard">
-        <h3>🔐 Change my passphrase</h3>
+        <h3>Change my passphrase</h3>
         <p class="small">Do this right after first sign-in with the starting admin account.</p>
         <label>Current passphrase<input id="curPass" type="password" autocomplete="current-password"></label>
         <label>New passphrase<input id="newPass" type="password" autocomplete="new-password"></label>
@@ -267,25 +290,25 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
         <p id="changePassHint" class="small"></p>
       </div>
       <div class="dashCard wide">
-        <h3>🧾 Recent admin activity</h3>
+        <h3>Recent admin activity</h3>
         <div id="adminAudit" class="small dashList"></div>
       </div>
     </div>
   </section>
 
   <nav id="bottomNav" class="bottomNav" aria-label="Mobile navigation">
-    <button type="button" class="bottomNavBtn active" data-view="chats"><span>💬</span>Chats</button>
-    <button type="button" class="bottomNavBtn" data-view="new"><span>✏️</span>New</button>
-    <button type="button" class="bottomNavBtn" data-view="invites"><span>🎟️</span>Invites</button>
-    <button type="button" id="bottomAdminBtn" class="bottomNavBtn hidden" data-view="admin"><span>🛠️</span>Admin</button>
-    <button type="button" class="bottomNavBtn" data-view="lock"><span>🔒</span>Lock</button>
+    <button type="button" class="bottomNavBtn active" data-view="chats"><svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg>Chats</button>
+    <button type="button" class="bottomNavBtn" data-view="new"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>New</button>
+    <button type="button" class="bottomNavBtn" data-view="invites"><svg class="icon" aria-hidden="true"><use href="#i-invite"></use></svg>Invites</button>
+    <button type="button" id="bottomAdminBtn" class="bottomNavBtn hidden" data-view="admin"><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg>Admin</button>
+    <button type="button" class="bottomNavBtn" data-view="lock"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg>Lock</button>
   </nav>
 
   <div id="callView" class="callView hidden" role="dialog" aria-modal="true" aria-label="Call">
     <video id="remoteVideo" autoplay playsinline></video>
     <div class="callShade"></div>
     <div class="callTop">
-      <span class="callBrand">🔐 ɨռȶɛʀчат · encrypted</span>
+      <span class="callBrand"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg> ɨռȶɛʀчат · encrypted</span>
       <span id="callTimer" class="callTimer hidden">00:00</span>
     </div>
     <div id="callCenter" class="callCenter">
@@ -296,33 +319,33 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
     <video id="localVideo" autoplay playsinline muted></video>
     <div id="incomingActions" class="callActions hidden">
       <div class="callAction">
-        <button id="declineCall" class="callBtn decline" type="button" title="Decline" aria-label="Decline"><span class="callIcon">📞</span></button>
+        <button id="declineCall" class="callBtn decline" type="button" title="Decline" aria-label="Decline"><svg class="icon callIcon" aria-hidden="true"><use href="#i-phone-down"></use></svg></button>
         <span>Decline</span>
       </div>
       <div class="callAction">
-        <button id="acceptCall" class="callBtn accept" type="button" title="Accept" aria-label="Accept"><span class="callIcon">📞</span></button>
+        <button id="acceptCall" class="callBtn accept" type="button" title="Accept" aria-label="Accept"><svg class="icon callIcon" aria-hidden="true"><use href="#i-phone"></use></svg></button>
         <span>Accept</span>
       </div>
     </div>
     <div id="callControls" class="callControls">
       <div class="callAction">
-        <button id="muteBtn" class="callBtn" type="button" title="Mute" aria-label="Mute"><span class="callIcon" id="muteIcon">🎙️</span></button>
+        <button id="muteBtn" class="callBtn" type="button" title="Mute" aria-label="Mute"><span class="callIcon" id="muteIcon"><svg class="icon" aria-hidden="true"><use href="#i-mic"></use></svg></span></button>
         <span id="muteLabel">Mute</span>
       </div>
       <div class="callAction" id="cameraAction">
-        <button id="cameraBtn" class="callBtn" type="button" title="Camera" aria-label="Camera"><span class="callIcon">🎥</span></button>
+        <button id="cameraBtn" class="callBtn" type="button" title="Camera" aria-label="Camera"><span class="callIcon" id="cameraIcon"><svg class="icon" aria-hidden="true"><use href="#i-video"></use></svg></span></button>
         <span>Camera</span>
       </div>
       <div class="callAction" id="flipAction">
-        <button id="flipBtn" class="callBtn" type="button" title="Flip camera" aria-label="Flip camera"><span class="callIcon">🔄</span></button>
+        <button id="flipBtn" class="callBtn" type="button" title="Flip camera" aria-label="Flip camera"><svg class="icon callIcon" aria-hidden="true"><use href="#i-flip"></use></svg></button>
         <span>Flip</span>
       </div>
       <div class="callAction">
-        <button id="hangup" class="callBtn hangupBtn" type="button" title="Hang up" aria-label="End"><span class="callIcon">📞</span></button>
+        <button id="hangup" class="callBtn hangupBtn" type="button" title="Hang up" aria-label="End"><svg class="icon callIcon" aria-hidden="true"><use href="#i-phone-down"></use></svg></button>
         <span>End</span>
       </div>
     </div>
   </div>
 </section>
 
-<script src="app.js?v=37"></script></body></html>
+<script src="app.js?v=38"></script></body></html>
