@@ -1558,8 +1558,6 @@ document.querySelectorAll('.bottomNavBtn').forEach(btn=>{
     syncFab();
     showSidebarView(view==='invites'||view==='settings'||view==='contacts'?view:'chats');
     if(view==='chats'){$('chatSearch').focus({preventScroll:true});window.scrollTo(0,0)}
-    if(view==='new'){openCompose()}
-
   };
 });
 
