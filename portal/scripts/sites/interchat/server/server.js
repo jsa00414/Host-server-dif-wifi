@@ -79,6 +79,23 @@ http.createServer(async(req,res)=>{
     db.inbox=db.inbox.filter(m=>Date.now()-m.ts<MESSAGE_TTL);
     if(url.pathname==='/api/server-info'&&req.method==='GET')
       return json(res,200,{inviteOnly:true,needsFirstAccount:Object.keys(db.users).length===0});
+    if(url.pathname==='/api/ice'&&req.method==='GET'){
+      const host=(process.env.TURN_HOST||req.headers.host||'').split(':')[0];
+      const user=process.env.TURN_USER||'';
+      const pass=process.env.TURN_PASS||'';
+      const iceServers=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302']}];
+      if(host&&user&&pass){
+        iceServers.push({
+          urls:[
+            `turn:${host}:3478?transport=udp`,
+            `turn:${host}:3478?transport=tcp`
+          ],
+          username:user,
+          credential:pass
+        });
+      }
+      return json(res,200,{iceServers});
+    }
     if(url.pathname==='/api/register'&&req.method==='POST'){
       const {username,publicKey,token,profile,inviteCode}=await body(req);
       const name=String(username||'').trim().toLowerCase();

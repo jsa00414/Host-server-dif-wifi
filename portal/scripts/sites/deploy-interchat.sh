@@ -48,6 +48,7 @@ WorkingDirectory=${DEST}
 Environment=PORT=${PORT}
 Environment=NODE_ENV=production
 Environment=DATA_FILE=${DEST}/server/data.json
+EnvironmentFile=-${DEST}/.turn.env
 ExecStart=/usr/bin/node ${DEST}/server/server.js
 Restart=on-failure
 RestartSec=3

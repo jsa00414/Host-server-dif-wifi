@@ -329,7 +329,30 @@ setInterval(()=>{ // disappearing messages cleanup
   if(changed){save();renderMessages()}
 },1000);
 // ---- WebRTC peer-to-peer data channel (signaling itself is encrypted + relayed)
-const rtcConfig={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
+let rtcConfig={iceServers:[{urls:'stun:stun.l.google.com:19302'}]};
+let pendingPeerIce=[], pendingCallIce=[];
+async function loadIceConfig(){
+  try{
+    const r=await api('/api/ice');
+    if(Array.isArray(r.iceServers)&&r.iceServers.length) rtcConfig={iceServers:r.iceServers};
+  }catch{}
+}
+async function addPeerCandidate(candidate){
+  if(!pc||!pc.remoteDescription){pendingPeerIce.push(candidate);return}
+  try{await pc.addIceCandidate(candidate)}catch{}
+}
+async function flushPeerIce(){
+  const queued=pendingPeerIce; pendingPeerIce=[];
+  for(const c of queued){try{await pc.addIceCandidate(c)}catch{}}
+}
+async function addCallCandidate(candidate){
+  if(!callPc||!callPc.remoteDescription){pendingCallIce.push(candidate);return}
+  try{await callPc.addIceCandidate(candidate)}catch{}
+}
+async function flushCallIce(){
+  const queued=pendingCallIce; pendingCallIce=[];
+  for(const c of queued){try{await callPc.addIceCandidate(c)}catch{}}
+}
 function newPeer(name){
   pc=new RTCPeerConnection(rtcConfig);
   pc.onicecandidate=e=>{if(e.candidate)sendEnvelope(name,'signal',{kind:'signal',signal:{candidate:e.candidate}})};
@@ -344,14 +367,15 @@ function setupChannel(channel,name){
   dc.onmessage=async e=>{const env=JSON.parse(e.data);await handleObject(name,await decryptFrom(name,env),null)};
 }
 async function handleSignal(from,signal){
-  if(!pc||pc.connectionState==='closed')newPeer(from);
+  if(!pc||pc.connectionState==='closed'){await loadIceConfig();newPeer(from)}
   if(signal.sdp){
     await pc.setRemoteDescription(signal.sdp);
     if(signal.sdp.type==='offer'){
       const ans=await pc.createAnswer(); await pc.setLocalDescription(ans);
       await sendEnvelope(from,'signal',{kind:'signal',signal:{sdp:pc.localDescription}});
     }
-  }else if(signal.candidate){try{await pc.addIceCandidate(signal.candidate)}catch{}}
+    await flushPeerIce();
+  }else if(signal.candidate){await addPeerCandidate(signal.candidate)}
 }
 // ---- Audio/video calls over WebRTC (encrypted signaling, media peer-to-peer)
 let callPeer=null, callVideo=false, callTimerInt=null, callStartedAt=null, pendingOffer=null, facingMode='user';
@@ -428,13 +452,16 @@ function wireCallPc(name){
 async function startCall(video){
   if(!current||current.kind!=='contact')return;
   const name=current.id;
+  pendingCallIce=[];
+  await loadIceConfig();
   showCallView(name,video?'Starting video call…':'Calling…',video);
   try{
     localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:video?{facingMode}:false});
   }catch(e){endCall(false);throw e}
   $('localVideo').srcObject=localStream;
   wireCallPc(name);
-  const offer=await callPc.createOffer(); await callPc.setLocalDescription(offer);
+  const offer=await callPc.createOffer({offerToReceiveAudio:true,offerToReceiveVideo:!!video});
+  await callPc.setLocalDescription(offer);
   await sendEnvelope(name,'signal',{kind:'call-signal',signal:{sdp:callPc.localDescription,video}});
   $('callStatus').textContent='Calling @'+name+'…';
   $('p2pStatus').textContent='Calling '+name+'…';
@@ -452,9 +479,10 @@ async function handleCallSignal(from,signal){
     incomingTimeout=setTimeout(()=>{if(pendingOffer)endCall(true)},45000);
   }else if(signal.sdp&&callPc){
     await callPc.setRemoteDescription(signal.sdp);
+    await flushCallIce();
     $('callStatus').textContent='Connecting…';
-  }else if(signal.candidate&&callPc){
-    try{await callPc.addIceCandidate(signal.candidate)}catch{}
+  }else if(signal.candidate){
+    await addCallCandidate(signal.candidate);
   }
 }
 async function acceptCall(){
@@ -468,8 +496,10 @@ async function acceptCall(){
       {audio:true,video:signal.video?{facingMode}:false});
   }catch(e){endCall(true);alert(e.message);return}
   $('localVideo').srcObject=localStream;
+  await loadIceConfig();
   wireCallPc(from);
   await callPc.setRemoteDescription(signal.sdp);
+  await flushCallIce();
   const ans=await callPc.createAnswer(); await callPc.setLocalDescription(ans);
   await sendEnvelope(from,'signal',{kind:'call-signal',signal:{sdp:callPc.localDescription}});
 }
@@ -477,7 +507,7 @@ function endCall(notify=true){
   stopRinging();
   const peer=callPeer||pendingOffer?.from||current?.id;
   if(notify&&peer)sendEnvelope(peer,'signal',{kind:'call-signal',signal:{hangup:true}}).catch(()=>{});
-  pendingOffer=null; callPeer=null; callStartedAt=null;
+  pendingOffer=null; callPeer=null; callStartedAt=null; pendingCallIce=[];
   clearInterval(callTimerInt); callTimerInt=null;
   localStream?.getTracks().forEach(tr=>tr.stop()); localStream=null;
   callPc?.close(); callPc=null;
@@ -1007,8 +1037,8 @@ async function start(){
   $('adminBtn').classList.toggle('hidden',me.role!=='admin');
   $('bottomAdminBtn').classList.toggle('hidden',me.role!=='admin');
   $('adminBadge').classList.toggle('hidden',me.role!=='admin');
-  renderContacts(); poll(); heartbeat();
-  setInterval(poll,2000); setInterval(heartbeat,10000);
+  renderContacts(); poll(); heartbeat(); loadIceConfig();
+  setInterval(poll,700); setInterval(heartbeat,10000);
 }
 const hint=localStorage.getItem('loginHint');
 if(hint)$('loginUsername').value=hint;
