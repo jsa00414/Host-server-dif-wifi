@@ -204,18 +204,7 @@ function chatIsVisible(chat){
 }
 function renderContacts(){
   const box=$('contacts'); box.innerHTML='';
-  const active=$('activeRow'); active.innerHTML='';
   const q=($('chatSearch')?.value||'').toLowerCase();
-  const onlineNames=Object.keys(contacts).filter(n=>contacts[n].online&&!blocked.has(n));
-  $('activeBlock').classList.toggle('hidden',!onlineNames.length||!!q);
-  onlineNames.forEach(name=>{
-    const b=document.createElement('button'); b.className='activePerson'; b.type='button';
-    b.innerHTML=`<span class="avatar">${contacts[name].profile?.avatar||'💬'}<span class="dot"></span></span>`;
-    const label=document.createElement('span'); label.className='activeName';
-    label.textContent=chatTitle('contact',name).replace(/^@/,'');
-    b.append(label); b.onclick=()=>select({kind:'contact',id:name});
-    active.append(b);
-  });
   const row=(avatar,name,preview,time,online,selected,unread,onclick,onhold)=>{
     const b=document.createElement('button'); b.className='contact'+(selected?' active':'')+(unread?' unread':'');
     b.innerHTML=`<span class="avatar">${avatar}${online?'<span class="dot"></span>':''}</span>
