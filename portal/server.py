@@ -6534,6 +6534,32 @@ def serialize_hookups_caddy(rules: list[dict]) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+def _caddy_cli_summary(text: str) -> str:
+    """Keep Caddy errors / useful lines; drop noisy header_up warnings."""
+    keep: list[str] = []
+    for raw in (text or "").splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        low = line.lower()
+        if "unnecessary header_up" in low:
+            continue
+        if "caddyfile input is not formatted" in low:
+            continue
+        if '"msg":"adapted config to json"' in low.replace(" ", ""):
+            continue
+        if line.startswith("{") and '"level":"info"' in line and "tls.cache.maintenance" in line:
+            continue
+        if line.startswith("{") and '"level":"warn"' in line and "automatic https" in low:
+            continue
+        keep.append(line)
+    # Prefer the actual adapter/validate error if present.
+    errors = [ln for ln in keep if "error" in ln.lower() or ln.lower().startswith("error:")]
+    if errors:
+        return "\n".join(errors[-8:] + [ln for ln in keep if ln not in errors][-12:])
+    return "\n".join(keep[-40:])
+
+
 def upsert_caddy_hookups_block(caddy_text: str, block: str) -> str:
     begin = caddy_text.find(HOOKUPS_BEGIN)
     end = caddy_text.find(HOOKUPS_END)
@@ -7126,8 +7152,9 @@ def write_hookups_state(rules: list[dict]) -> dict:
         return {
             "ok": False,
             "returncode": validate.returncode,
-            "stdout": (validate.stdout or "")[-4000:],
-            "stderr": (validate.stderr or "")[-2000:] or "Caddy validate failed; rolled back",
+            "stdout": _caddy_cli_summary(validate.stdout or "")[-4000:],
+            "stderr": _caddy_cli_summary(validate.stderr or "")[-2000:]
+            or "Caddy validate failed; rolled back",
             "rules": cleaned,
             "dns_hint": dns_hint,
         }
@@ -7259,16 +7286,22 @@ def write_hookups_state(rules: list[dict]) -> dict:
         "returncode": 0 if ok else (reload.returncode or 1),
         "stdout": (
             (
-                (validate.stdout or "")
+                _caddy_cli_summary(validate.stdout or "")
                 + "\n"
-                + (reload.stdout or "")
+                + _caddy_cli_summary(reload.stdout or "")
                 + "\n"
                 + dns_out
                 + "\n"
                 + cert_out
             )
         )[-4000:],
-        "stderr": ((reload.stderr or "") + "\n" + dns_err + "\n" + cert_err)[-2000:],
+        "stderr": (
+            _caddy_cli_summary(reload.stderr or "")
+            + "\n"
+            + (dns_err or "")
+            + "\n"
+            + (cert_err or "")
+        )[-2000:],
         "rules": merged,
         "dns_hint": dns_hint,
         "warnings": warn_bits,
@@ -22384,7 +22417,11 @@ class Handler(BaseHTTPRequestHandler):
             if cookie:
                 self.send_header("Set-Cookie", cookie)
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            # Caddy reload can drop the browser mid-Save; apply may already have finished.
+            return
 
     def _is_authed(self) -> bool:
         if check_basic_auth(self.headers.get("Authorization")):

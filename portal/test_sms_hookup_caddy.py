@@ -61,6 +61,15 @@ class SmsHookupCaddyTests(unittest.TestCase):
         self.assertIn("mail.example.com {", updated)
         self.assertNotIn("reverse_proxy 172.18.0.1:5002\n}", updated.split("# END PORT-FORWARD-HOOKUPS", 1)[-1])
 
+    def test_caddy_cli_summary_keeps_ambiguous_error(self) -> None:
+        raw = (
+            '{"level":"warn","msg":"Unnecessary header_up X-Forwarded-Proto: the reverse proxy\'s default behavior is to pass headers to the upstream"}\n'
+            "Error: adapting config using caddyfile: ambiguous site definition: sms.vpstruelord.com\n"
+        )
+        summary = server._caddy_cli_summary(raw)
+        self.assertIn("ambiguous site definition: sms.vpstruelord.com", summary)
+        self.assertNotIn("Unnecessary header_up", summary)
+
 
 if __name__ == "__main__":
     unittest.main()
