@@ -16,6 +16,8 @@ input,select{font:inherit;width:100%;padding:12px 15px;border-radius:12px;border
 input:focus,select:focus{border-color:var(--brand2);background:#fff}
 label{display:block;margin:14px 0 5px;font-size:.88rem;font-weight:600;color:#3c4454}
 .hidden{display:none!important}.small{font-size:.83rem;color:var(--muted);word-break:break-word;line-height:1.5}
+html.boot-pending #auth{visibility:hidden}
+html.boot-pending body{background:var(--bg)}
 .row{display:flex;gap:8px;align-items:center}.row input{flex:1}.wrap{flex-wrap:wrap}
 .ghost{background:var(--surface2);color:var(--text);border:1.5px solid var(--line)}
 .danger{background:var(--danger)}

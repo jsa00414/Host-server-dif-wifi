@@ -82,9 +82,10 @@ async function saveSession(){
     sessionSaved=true;
   }catch{}
 }
+function endBootPending(){document.documentElement.classList.remove('boot-pending')}
 async function restoreSession(){
   const vaultRaw=localStorage.getItem('vault');
-  if(!vaultRaw){localStorage.removeItem('session');return false}
+  if(!vaultRaw){localStorage.removeItem('session');endBootPending();return false}
   try{
     const vault=JSON.parse(vaultRaw);
     let key=null;
@@ -93,7 +94,7 @@ async function restoreSession(){
       // One-time migration from v21's localStorage entry: use it once, then
       // finishLogin() re-saves it as a non-extractable key and deletes it.
       const legacy=localStorage.getItem('session');
-      if(!legacy)return false;
+      if(!legacy){endBootPending();return false}
       key=await crypto.subtle.importKey('raw',unb64(JSON.parse(legacy).key),
         {name:'AES-GCM',length:256},true,['encrypt','decrypt']);
     }
@@ -102,9 +103,11 @@ async function restoreSession(){
     ({me,contacts,groups,blocked}=JSON.parse(dec.decode(pt))); blocked=new Set(blocked||[]);
     sessionSaved=true;
     await finishLogin(); // re-saves the session in the new form
+    endBootPending();
     return true;
   }catch{
     await clearSession();
+    endBootPending();
     return false;
   }
 }
