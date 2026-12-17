@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=43">
+<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=44">
 <script>
 try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boot-pending')}catch(e){}
 </script></head>
@@ -174,17 +174,20 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
       <button id="fabNew" class="fab" type="button" title="New chat" aria-label="New chat"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></button>
     </div>
     <div id="invitesView" class="sideView hidden">
-      <header class="appBar">
-        <div class="appBarBrand"><span>Invites</span></div>
-        <button id="makeInvite" class="inviteCreate" type="button">New code</button>
+      <header class="inviteStudioHead">
+        <p>Private invites</p>
+        <h1>Bring someone in</h1>
+        <span>One code, one account, 7 days.</span>
       </header>
-      <p class="inviteHint">A code works once and expires in 7 days.</p>
-      <section id="newInvite" class="inviteCodePanel hidden">
-        <p class="inviteShareLabel">Send this code</p>
-        <div id="inviteCodeOut" class="inviteCodeText"></div>
-        <div class="inviteShareActions">
-          <button id="copyInvite" type="button">Copy</button>
-          <button id="shareInvite" class="ghost" type="button">Share</button>
+      <section class="inviteStage">
+        <button id="makeInvite" type="button">Generate code</button>
+        <div id="newInvite" class="inviteCodePanel hidden">
+          <p class="inviteShareLabel">Your new code</p>
+          <div id="inviteCodeOut" class="inviteCodeText"></div>
+          <div class="inviteShareActions">
+            <button id="copyInvite" type="button">Copy</button>
+            <button id="shareInvite" type="button">Share</button>
+          </div>
         </div>
       </section>
       <div id="myInvites" class="inviteHistory"></div>
@@ -351,4 +354,4 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
   </div>
 </section>
 
-<script src="app.js?v=43"></script></body></html>
+<script src="app.js?v=44"></script></body></html>
