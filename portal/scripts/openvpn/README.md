@@ -1,5 +1,7 @@
 # OpenVPN (TCP 8443 / sslh :443) for campus
 
+A separate Russian-proxy path is documented in [RU-PROXY.md](RU-PROXY.md). It uses TCP `8446` and does not change the servers below.
+
 Server lives on the VPS at `/opt/openvpn`. Clients:
 
 - Flint site-to-site: `flint.ovpn` / `GL-MT6000.ovpn` (no full-tunnel) — VIP `10.9.0.2`
