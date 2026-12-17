@@ -1,5 +1,5 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=57">
+<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=58">
 <script>
 try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boot-pending')}catch(e){}
 </script></head>
@@ -347,7 +347,7 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
 
     <p id="replyBar" class="replyBar hidden"></p>
     <div class="composer">
-      <label class="iconBtn fileBtn" title="Attach file"><svg class="icon" aria-hidden="true"><use href="#i-attach"></use></svg><input id="fileInput" type="file" hidden></label>
+      <label class="iconBtn fileBtn" title="Photo" aria-label="Send photo"><svg class="icon" aria-hidden="true"><use href="#i-attach"></use></svg><input id="fileInput" type="file" accept="image/*,*/*" multiple hidden></label>
       <input id="text" placeholder="Type a message" disabled>
       <button id="record" class="iconBtn" title="Voice note" disabled><svg class="icon" aria-hidden="true"><use href="#i-mic"></use></svg></button>
       <button id="send" class="sendBtn" title="Send" disabled><svg class="icon" aria-hidden="true"><use href="#i-send"></use></svg></button>
@@ -478,4 +478,18 @@ try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boo
   </div>
 </section>
 
-<script src="app.js?v=57"></script></body></html>
+  <div id="photoSheet" class="sheetBackdrop hidden">
+    <div class="sheet photoSheet" role="dialog" aria-label="Send photo">
+      <div class="sheetHead"><h2 id="photoSheetTitle">Send photo</h2><button id="photoCancel" class="iconBtn" type="button" aria-label="Cancel"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
+      <img id="photoPreview" alt="Photo preview">
+      <input id="photoCaption" placeholder="Add a caption" maxlength="200">
+      <p id="photoHint" class="small"></p>
+      <button id="photoSend" type="button">Send photo</button>
+    </div>
+  </div>
+  <div id="photoViewer" class="photoViewer hidden" role="dialog" aria-label="Photo">
+    <button id="photoViewerClose" class="iconBtn" type="button" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    <img id="photoViewerImg" alt="Photo">
+  </div>
+
+<script src="app.js?v=58"></script></body></html>

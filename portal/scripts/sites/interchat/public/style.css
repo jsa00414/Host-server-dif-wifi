@@ -131,6 +131,13 @@ details summary{cursor:pointer;color:var(--muted);padding:7px 0;font-size:.9rem;
 .msg.me{align-self:flex-end;background:var(--bubbleMe);color:#fff;border-bottom-right-radius:6px}
 .msg.them{align-self:flex-start;background:var(--bubbleThem);border-bottom-left-radius:6px}
 .msg img{max-width:100%;border-radius:14px;display:block}
+.msg.photo{padding:4px 4px 6px;overflow:hidden}
+.msg.photo img{width:min(72vw,320px);max-height:360px;object-fit:cover;border-radius:16px;cursor:zoom-in}
+.msg.photo .caption{padding:6px 8px 0}
+.photoSheet img{width:100%;max-height:46dvh;object-fit:contain;border-radius:16px;background:#0f1320}
+.photoViewer{position:fixed;inset:0;z-index:130;background:rgba(5,8,18,.94);display:flex;align-items:center;justify-content:center;padding:24px}
+.photoViewer img{max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
+.photoViewer .iconBtn{position:absolute;top:calc(12px + env(safe-area-inset-top));right:12px;color:#fff;background:rgba(255,255,255,.12)}
 .msg audio{width:260px;max-width:100%}
 .meta{font-size:.7rem;opacity:.72;text-align:right;margin-top:3px}
 .reactions{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}

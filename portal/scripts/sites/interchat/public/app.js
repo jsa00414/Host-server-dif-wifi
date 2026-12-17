@@ -192,7 +192,7 @@ function lastPreview(chat,kind,id){
     return 'No messages yet';
   }
   if(m.deleted)return 'Message deleted';
-  const body=m.text||('📎 '+(m.fileName||'file'));
+  const body=m.kind==='file'&&m.mime?.startsWith('image/')?(m.text||'Photo'):(m.text||('📎 '+(m.fileName||'file')));
   if(kind==='group'&&m.from!==me?.username)return m.from+': '+body;
   return (m.from===me?.username?'You: ':'')+body;
 }
@@ -402,10 +402,15 @@ function renderMessages(){
     if(m.deleted){d.classList.add('deleted'); d.textContent='This message was deleted';}
     else{
       if(m.replyText){const r=document.createElement('div');r.className='quote';r.textContent=m.replyText;d.append(r)}
-      if(m.kind==='file'&&m.mime?.startsWith('image/')){const img=document.createElement('img');img.src=m.dataUrl;d.append(img)}
+      if(m.kind==='file'&&m.mime?.startsWith('image/')){
+        d.classList.add('photo');
+        const img=document.createElement('img'); img.src=m.dataUrl; img.alt=m.fileName||'Photo';
+        img.onclick=e=>{e.stopPropagation(); openPhotoViewer(m.dataUrl)};
+        d.append(img);
+      }
       else if(m.kind==='file'&&m.mime?.startsWith('audio/')){const a=document.createElement('audio');a.controls=true;a.src=m.dataUrl;d.append(a)}
       else if(m.kind==='file'){const a=document.createElement('a');a.href=m.dataUrl;a.download=m.fileName;a.textContent='📎 '+m.fileName;d.append(a)}
-      if(m.text){const t=document.createElement('div');t.textContent=(current.kind==='group'&&m.from!==me.username?m.from+': ':'')+m.text;d.append(t)}
+      if(m.text){const t=document.createElement('div');t.className=m.kind==='file'?'caption':'';t.textContent=(current.kind==='group'&&m.from!==me.username?m.from+': ':'')+m.text;d.append(t)}
       if(m.reactions&&Object.keys(m.reactions).length) d.append(reactionChips(m));
     }
     const meta=document.createElement('div'); meta.className='meta';
@@ -1260,15 +1265,88 @@ $('flipBtn').onclick=async()=>{
     $('localVideo').srcObject=localStream;
   }catch(e){alert('Could not flip camera: '+e.message)}
 };
-async function sendFile(file){
+async function sendFile(file,text=''){
   if(file.size>2_000_000)throw new Error('File too large for prototype (max ~2 MB)');
   const dataUrl=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(file)});
-  await sendChatObject({kind:'file',fileName:file.name,mime:file.type,dataUrl,text:''});
+  await sendChatObject({kind:'file',fileName:file.name,mime:file.type||'application/octet-stream',dataUrl,text});
+}
+function openPhotoViewer(src){
+  $('photoViewerImg').src=src;
+  $('photoViewer').classList.remove('hidden');
+}
+function closePhotoViewer(){$('photoViewer').classList.add('hidden'); $('photoViewerImg').src=''}
+async function compressImage(file){
+  if(file.type==='image/gif'&&file.size<=1_500_000) return file;
+  const bitmap=await createImageBitmap(file);
+  const max=1600;
+  const scale=Math.min(1, max/Math.max(bitmap.width, bitmap.height));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.max(1, Math.round(bitmap.width*scale));
+  canvas.height=Math.max(1, Math.round(bitmap.height*scale));
+  canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);
+  bitmap.close?.();
+  let quality=0.84, blob=null;
+  do{
+    blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',quality));
+    quality-=0.1;
+  }while(blob&&blob.size>900_000&&quality>=0.5);
+  if(!blob||blob.size>1_500_000) throw new Error('Photo is too large to send');
+  const base=(file.name||'photo').replace(/\.[^.]+$/,'')||'photo';
+  return new File([blob], base+'.jpg', {type:'image/jpeg'});
+}
+let pendingPhotos=[];
+function closePhotoSheet(){
+  pendingPhotos=[];
+  $('photoSheet').classList.add('hidden');
+  $('photoPreview').src='';
+  $('photoCaption').value='';
+  $('photoHint').textContent='';
+}
+async function queuePhotos(files){
+  pendingPhotos=[...files];
+  if(!pendingPhotos.length)return;
+  $('photoSheetTitle').textContent=pendingPhotos.length>1?('Send '+pendingPhotos.length+' photos'):'Send photo';
+  $('photoSend').textContent=pendingPhotos.length>1?'Send photos':'Send photo';
+  $('photoHint').textContent='Preparing photo…';
+  $('photoSheet').classList.remove('hidden');
+  try{
+    const ready=await compressImage(pendingPhotos[0]);
+    pendingPhotos[0]=ready;
+    $('photoPreview').src=URL.createObjectURL(ready);
+    $('photoHint').textContent=pendingPhotos.length>1?'The caption is added to the first photo.':'Photos are resized before sending.';
+  }catch(err){
+    $('photoHint').textContent=err.message||'Could not read that photo';
+  }
 }
 $('fileInput').onchange=async e=>{
-  try{if(e.target.files[0])await sendFile(e.target.files[0])}catch(err){alert(err.message)}
+  const files=[...e.target.files];
   e.target.value='';
+  if(!files.length)return;
+  const images=files.filter(file=>file.type.startsWith('image/'));
+  const others=files.filter(file=>!file.type.startsWith('image/'));
+  try{
+    if(images.length) await queuePhotos(images);
+    for(const file of others) await sendFile(file);
+  }catch(err){alert(err.message)}
 };
+$('photoCancel').onclick=closePhotoSheet;
+$('photoSheet').addEventListener('click',e=>{if(e.target.id==='photoSheet')closePhotoSheet()});
+$('photoSend').onclick=async()=>{
+  const btn=$('photoSend');
+  btn.disabled=true;
+  try{
+    const caption=$('photoCaption').value.trim();
+    for(let i=0;i<pendingPhotos.length;i++){
+      $('photoHint').textContent='Sending '+(i+1)+' of '+pendingPhotos.length+'…';
+      const photo=i===0?pendingPhotos[i]:await compressImage(pendingPhotos[i]);
+      await sendFile(photo, i===0?caption:'');
+    }
+    closePhotoSheet();
+  }catch(err){$('photoHint').textContent=err.message}
+  finally{btn.disabled=false}
+};
+$('photoViewerClose').onclick=closePhotoViewer;
+$('photoViewer').onclick=e=>{if(e.target.id==='photoViewer'||e.target.id==='photoViewerImg')closePhotoViewer()};
 $('record').onclick=async()=>{
   try{
     if(recorder?.state==='recording'){recorder.stop();setIcon($('record'),'mic');return}
