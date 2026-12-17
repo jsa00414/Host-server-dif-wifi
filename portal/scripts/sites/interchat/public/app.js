@@ -271,6 +271,7 @@ async function refreshContactPresence(name){
 }
 async function select(c){
   current=c; document.body.classList.add('chat-open'); replyTo=null; $('replyBar').classList.add('hidden');
+  syncFab();
   const isGroup=c.kind==='group';
   renderChatHeader();
   if(!isGroup) refreshContactPresence(c.id);
@@ -292,7 +293,7 @@ function renderMessages(){
       else if(m.kind==='file'&&m.mime?.startsWith('audio/')){const a=document.createElement('audio');a.controls=true;a.src=m.dataUrl;d.append(a)}
       else if(m.kind==='file'){const a=document.createElement('a');a.href=m.dataUrl;a.download=m.fileName;a.textContent='📎 '+m.fileName;d.append(a)}
       if(m.text){const t=document.createElement('div');t.textContent=(current.kind==='group'&&m.from!==me.username?m.from+': ':'')+m.text;d.append(t)}
-      if(m.reactions&&Object.keys(m.reactions).length){const r=document.createElement('div');r.className='reactions';r.textContent=Object.values(m.reactions).join(' ');d.append(r)}
+      if(m.reactions&&Object.keys(m.reactions).length) d.append(reactionChips(m));
     }
     const meta=document.createElement('div'); meta.className='meta';
     meta.textContent=new Date(m.ts).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})
@@ -304,8 +305,49 @@ function renderMessages(){
   box.scrollTop=box.scrollHeight; renderContacts();
 }
 function closeActionSheet(){$('actionSheet').classList.add('hidden')}
-function openActionSheet(title, actions){
+const REACTION_CHOICES=['❤️','👍','😂','😮','😢','🙏'];
+function reactionChips(m){
+  const counts={};
+  Object.entries(m.reactions||{}).forEach(([user,emoji])=>{
+    counts[emoji]??={count:0,mine:false};
+    counts[emoji].count++;
+    if(user===me.username) counts[emoji].mine=true;
+  });
+  const row=document.createElement('div'); row.className='reactions';
+  Object.entries(counts).forEach(([emoji,info])=>{
+    const chip=document.createElement('button');
+    chip.type='button';
+    chip.className='reactionChip'+(info.mine?' mine':'');
+    chip.textContent=info.count>1?emoji+' '+info.count:emoji;
+    chip.onclick=e=>{e.stopPropagation(); setReaction(m,emoji)};
+    row.append(chip);
+  });
+  return row;
+}
+async function setReaction(m,emoji){
+  if(!m||m.deleted)return;
+  m.reactions??={};
+  const next=m.reactions[me.username]===emoji?'':emoji;
+  if(next) m.reactions[me.username]=next;
+  else delete m.reactions[me.username];
+  save(); renderMessages();
+  await broadcast({kind:'reaction',targetId:m.id,emoji:next});
+}
+function openActionSheet(title, actions, reactTo=null){
   $('actionTitle').textContent=title;
+  const bar=$('reactionBar'); bar.innerHTML='';
+  bar.classList.toggle('hidden',!reactTo);
+  if(reactTo){
+    REACTION_CHOICES.forEach(emoji=>{
+      const b=document.createElement('button');
+      b.type='button';
+      b.className='reactionPick'+(reactTo.reactions?.[me.username]===emoji?' active':'');
+      b.textContent=emoji;
+      b.setAttribute('aria-label','React '+emoji);
+      b.onclick=async()=>{closeActionSheet(); await setReaction(reactTo,emoji)};
+      bar.append(b);
+    });
+  }
   const box=$('actionButtons'); box.innerHTML='';
   actions.forEach(action=>{
     const b=document.createElement('button');
@@ -321,6 +363,7 @@ function clearOpenChat(){
   current=null; replyTo=null;
   $('replyBar').classList.add('hidden');
   document.body.classList.remove('chat-open');
+  syncFab();
   $('messages').innerHTML=`<div class="welcome"><div class="welcomeIcon">🔐</div><h2>Your messages are end-to-end encrypted</h2><p>Select a chat on the left, or start a new one by username.<br>Tap a message to reply, react, or delete it.</p></div>`;
   ['text','send','record','connectP2P','audioCall','videoCall'].forEach(id=>$(id).disabled=true);
   renderChatHeader();
@@ -357,15 +400,11 @@ function messageActions(m){
       replyTo=m; $('replyBar').textContent='Replying to: '+(m.text||m.fileName||'message');
       $('replyBar').classList.remove('hidden'); $('text').focus();
     }});
-    actions.push({label:'React ❤️', run:async()=>{
-      m.reactions??={}; m.reactions[me.username]='❤️'; save(); renderMessages();
-      await broadcast({kind:'reaction',targetId:m.id,emoji:'❤️'});
-    }});
   }
   actions.push({label:'Delete for me', danger:true, run:()=>deleteMessageForMe(m)});
   if(m.from===me.username&&!m.deleted)
     actions.push({label:'Delete for everyone', danger:true, run:()=>deleteMessageForEveryone(m)});
-  openActionSheet('Message', actions);
+  openActionSheet('Message', actions, m.deleted?null:m);
 }
 function addMessage(chat,msg){chat.messages??=[];chat.messages.push(msg);save();if(chatObj()===chat)renderMessages()}
 async function broadcast(obj){
@@ -404,7 +443,14 @@ async function handleObject(from,obj,groupId){
     addMessage(chat,{...obj,from});
     if(!groupId)sendEnvelope(from,'signal',{kind:'receipt',targetId:obj.id}).catch(()=>{});
   }else if(obj.kind==='reaction'){
-    const m=findMessage(chat,obj.targetId); if(m){m.reactions??={};m.reactions[from]=obj.emoji;save();renderMessages()}
+    const m=findMessage(chat,obj.targetId);
+    if(m){
+      m.reactions??={};
+      const emoji=String(obj.emoji||'').slice(0,8);
+      if(emoji) m.reactions[from]=emoji;
+      else delete m.reactions[from];
+      save(); renderMessages();
+    }
   }else if(obj.kind==='delete'){
     const m=findMessage(chat,obj.targetId); if(m&&m.from===from){m.deleted=true;m.text='';m.dataUrl=null;save();renderMessages()}
   }else if(obj.kind==='receipt'){
@@ -979,7 +1025,7 @@ $('text').addEventListener('input',()=>{
 });
 $('search').addEventListener('input',renderMessages);
 $('chatSearch').addEventListener('input',renderContacts);
-$('backBtn').onclick=()=>{document.body.classList.remove('chat-open');setBottomNav('chats')};
+$('backBtn').onclick=()=>{document.body.classList.remove('chat-open');setBottomNav('chats');syncFab()};
 $('actionClose').onclick=closeActionSheet;
 $('actionSheet').addEventListener('click',e=>{if(e.target.id==='actionSheet')closeActionSheet()});
 $('deleteChatBtn').onclick=()=>{
@@ -1161,10 +1207,12 @@ async function loadDashboard(){
   });
 }
 $('adminBtn').onclick=async()=>{
+  closeCompose();
   $('dashboard').classList.remove('hidden');
-  try{await loadDashboard()}catch(e){alert(e.message);$('dashboard').classList.add('hidden')}
+  syncFab();
+  try{await loadDashboard()}catch(e){alert(e.message);$('dashboard').classList.add('hidden');syncFab()}
 };
-$('dashClose').onclick=()=>$('dashboard').classList.add('hidden');
+$('dashClose').onclick=()=>{$('dashboard').classList.add('hidden');syncFab()};
 $('adminUserSearch').addEventListener('input',()=>loadDashboard().catch(()=>{}));
 $('dashRefresh').onclick=()=>loadDashboard().catch(e=>alert(e.message));
 $('changePassBtn').onclick=async()=>{
@@ -1206,12 +1254,20 @@ $('broadcastBtn').onclick=async()=>{
 
 
 // Sidebar tabs: Chats / Invites
+function syncFab(){
+  const onChats=!$('chatsView').classList.contains('hidden');
+  const dashOpen=!$('dashboard').classList.contains('hidden');
+  const chatOpen=document.body.classList.contains('chat-open');
+  $('fabNew').classList.toggle('hidden',!onChats||dashOpen||chatOpen);
+}
 function showSidebarView(view){
   $('chatsView').classList.toggle('hidden',view!=='chats');
   $('invitesView').classList.toggle('hidden',view!=='invites');
   $('railChats').classList.toggle('active',view==='chats');
   $('railInvites').classList.toggle('active',view==='invites');
+  if(view!=='chats') closeCompose();
   if(view==='invites')loadInvites();
+  syncFab();
 }
 $('railChats').onclick=()=>{showSidebarView('chats');setBottomNav('chats')};
 $('railInvites').onclick=()=>{showSidebarView('invites');setBottomNav('invites')};
@@ -1233,7 +1289,9 @@ document.querySelectorAll('.bottomNavBtn').forEach(btn=>{
     if(view==='admin'){$('adminBtn').click();setBottomNav('admin');return}
     document.body.classList.remove('chat-open');
     $('dashboard').classList.add('hidden');
+    closeCompose();
     setBottomNav(view);
+    syncFab();
     showSidebarView(view==='invites'?'invites':'chats');
     if(view==='chats'){$('chatSearch').focus({preventScroll:true});window.scrollTo(0,0)}
     if(view==='new'){openCompose()}

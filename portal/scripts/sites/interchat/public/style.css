@@ -119,7 +119,15 @@ details summary{cursor:pointer;color:var(--muted);padding:7px 0;font-size:.9rem;
 .msg img{max-width:100%;border-radius:14px;display:block}
 .msg audio{width:260px;max-width:100%}
 .meta{font-size:.7rem;opacity:.72;text-align:right;margin-top:3px}
-.reactions{font-size:.95rem}
+.reactions{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.reactionChip{border:1px solid rgba(20,24,40,.08);background:#fff;color:#14181f;border-radius:99px;
+  padding:2px 8px;font-size:.82rem;line-height:1.4;box-shadow:0 2px 8px rgba(20,24,60,.08)}
+.reactionChip.mine{border-color:#8ea2ff;background:#eef2ff}
+.msg.me .reactionChip{background:rgba(255,255,255,.94)}
+.reactionBar{display:flex;justify-content:space-between;gap:6px;padding:2px 0 6px}
+.reactionPick{width:46px;height:46px;min-height:46px;border-radius:50%;padding:0;font-size:24px;
+  background:#f3f5fa;color:#14181f;box-shadow:none}
+.reactionPick.active{background:#e7edff;outline:2px solid #6d5cff}
 .quote{border-left:3px solid rgba(255,255,255,.65);padding:4px 9px;font-size:.85rem;opacity:.85;
   background:rgba(0,0,0,.10);border-radius:8px;margin-bottom:6px}
 .msg.them .quote{border-left-color:var(--brand2)}
@@ -365,7 +373,7 @@ details summary{cursor:pointer;color:var(--muted);padding:7px 0;font-size:.9rem;
 .contact .name{font-weight:700;font-size:1rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .contact .preview{color:var(--muted);font-size:.9rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
 .contact .time{color:var(--faint);font-size:.78rem;flex:0 0 auto;align-self:flex-start;padding-top:4px}
-.fab{position:absolute;right:20px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:55;
+.fab{position:absolute;right:20px;bottom:calc(96px + env(safe-area-inset-bottom));z-index:40;
   width:60px;height:60px;border-radius:20px;font-size:25px;padding:0;
   box-shadow:0 14px 30px rgba(84,92,255,.42)}
 @media(min-width:821px){.fab{bottom:26px}}
