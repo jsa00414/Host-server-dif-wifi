@@ -94,6 +94,8 @@ Match User privetbooks
     AllowAgentForwarding no
     PermitTunnel no
     PermitTTY no
+    MaxAuthTries 12
+    LogLevel VERBOSE
 # END PRIVETBOOKS-MANAGER
 """
 text = path.read_text(encoding="utf-8")
