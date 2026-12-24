@@ -1,5 +1,14 @@
 # Proxmox host scripts
 
+## Rack touchscreen
+
+The 9-inch rack display is driven by `win11-hdmi` (`192.168.8.188`). After portal login, open `https://portal.vpstruelord.com/rack` on that screen for Proxmox machine controls and the VPS portal.
+
+```bash
+sudo bash /opt/wireguard/port-forward-ui/scripts/proxmox/ensure-rack-console.sh
+```
+
+
 ## DNS (bypass Pi-hole)
 
 Home LAN DNS normally goes:

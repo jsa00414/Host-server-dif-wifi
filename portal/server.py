@@ -10558,6 +10558,120 @@ def _upsert_env_file(path: Path, updates: dict[str, str]) -> None:
         pass
 
 
+RACK_CONSOLE_VMID = 103
+RACK_VM_ACTIONS = {"start", "shutdown", "reboot", "stop"}
+
+
+def rack_status() -> dict:
+    """Live Proxmox and VPS summary for the rack touchscreen."""
+    vps = {
+        "hostname": "",
+        "uptime_sec": 0,
+        "load": "",
+        "services": {},
+    }
+    try:
+        vps["hostname"] = Path("/etc/hostname").read_text(encoding="utf-8").strip()
+    except OSError:
+        vps["hostname"] = "vps"
+    try:
+        vps["uptime_sec"] = int(float(Path("/proc/uptime").read_text(encoding="utf-8").split()[0]))
+    except (OSError, ValueError, IndexError):
+        vps["uptime_sec"] = 0
+    try:
+        vps["load"] = Path("/proc/loadavg").read_text(encoding="utf-8").split()[0]
+    except (OSError, IndexError):
+        vps["load"] = ""
+    for unit in (
+        "port-forward-ui",
+        "sm-xray",
+        "sm-singbox",
+        "openvpn-server-sm",
+        "wg-quick@wg-ru",
+    ):
+        proc = subprocess.run(
+            ["systemctl", "is-active", unit],
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+        vps["services"][unit] = (proc.stdout or proc.stderr or "unknown").strip()
+    caddy = subprocess.run(
+        ["docker", "inspect", "-f", "{{.State.Status}}", "truemail-caddy-1"],
+        capture_output=True,
+        text=True,
+        timeout=8,
+    )
+    vps["services"]["caddy"] = "active" if (caddy.stdout or "").strip() == "running" else "inactive"
+
+    proxmox = {"ok": False, "host": "", "vms": [], "error": ""}
+    proc = proxmox_ssh(
+        "hostname; awk '{print int($1)}' /proc/uptime; "
+        "awk '/MemTotal/ {t=$2} /MemAvailable/ {a=$2} END {print t, a}' /proc/meminfo; "
+        "qm list",
+        timeout=20,
+    )
+    if proc.returncode != 0:
+        proxmox["error"] = (proc.stderr or proc.stdout or "proxmox unreachable").strip()[:240]
+    else:
+        lines = [line.rstrip() for line in (proc.stdout or "").splitlines() if line.strip()]
+        proxmox["ok"] = True
+        proxmox["host"] = lines[0] if lines else ""
+        try:
+            proxmox["uptime_sec"] = int(lines[1])
+        except (IndexError, ValueError):
+            proxmox["uptime_sec"] = 0
+        try:
+            total_kb, avail_kb = lines[2].split()
+            proxmox["mem_total_mb"] = int(total_kb) // 1024
+            proxmox["mem_avail_mb"] = int(avail_kb) // 1024
+        except (IndexError, ValueError):
+            proxmox["mem_total_mb"] = 0
+            proxmox["mem_avail_mb"] = 0
+        vms = []
+        for line in lines[3:]:
+            parts = line.split()
+            if len(parts) < 3 or not parts[0].isdigit():
+                continue
+            vms.append(
+                {
+                    "vmid": int(parts[0]),
+                    "name": parts[1],
+                    "status": parts[2],
+                    "console": int(parts[0]) == RACK_CONSOLE_VMID,
+                }
+            )
+        proxmox["vms"] = vms
+    return {
+        "ok": True,
+        "proxmox_ui": f"https://{PROXMOX_HOST}:{PROXMOX_PORT}/",
+        "portal_ui": "/",
+        "vps": vps,
+        "proxmox": proxmox,
+    }
+
+
+def rack_vm_action(vmid: int, action: str) -> dict:
+    if action not in RACK_VM_ACTIONS:
+        raise ValueError("unknown action")
+    if vmid < 100 or vmid > 9999:
+        raise ValueError("bad vmid")
+    listed = proxmox_ssh("qm list", timeout=15)
+    if listed.returncode != 0:
+        raise RuntimeError((listed.stderr or "qm list failed").strip()[:200])
+    known = set()
+    for line in (listed.stdout or "").splitlines():
+        parts = line.split()
+        if parts and parts[0].isdigit():
+            known.add(int(parts[0]))
+    if vmid not in known:
+        raise ValueError("unknown vmid")
+    proc = proxmox_ssh(f"qm {action} {vmid}", timeout=90)
+    if proc.returncode != 0:
+        raise RuntimeError((proc.stderr or proc.stdout or "qm failed").strip()[:240])
+    return {"ok": True, "vmid": vmid, "action": action}
+
+
 def proxmox_ssh(remote_cmd: str, timeout: int = 20) -> subprocess.CompletedProcess:
     """Run a command on the Proxmox host over SSH (key auth)."""
     cmd = [
@@ -22552,6 +22666,12 @@ class Handler(BaseHTTPRequestHandler):
         ):
             pass  # public OTP test form APIs (rate-limited)
         elif not self._is_authed():
+            if path in ("/rack", "/rack/"):
+                self.send_response(302)
+                self.send_header("Location", "/?next=/rack")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return
             if path.startswith("/api/") or path.startswith("/claim"):
                 self._unauthorized(api=True)
             else:
@@ -22683,6 +22803,21 @@ document.getElementById('f').onsubmit = async (e) => {
             return
         if path == "/api/health":
             self._json(200, {"ok": True})
+            return
+        if path in ("/rack", "/rack/"):
+            if not self._is_authed():
+                self.send_response(302)
+                self.send_header("Location", "/?next=/rack")
+                self.end_headers()
+                return
+            return self._serve_file(STATIC_DIR / "rack.html", "text/html; charset=utf-8")
+        if path == "/api/rack/status":
+            if not self._require_auth(api=True):
+                return
+            try:
+                self._json(200, rack_status())
+            except Exception as exc:
+                self._json(500, {"ok": False, "error": str(exc)[:240]})
             return
         if path in ("/", "/index.html"):
             if self._is_sms_host():
@@ -24817,6 +24952,20 @@ document.getElementById('f').onsubmit = async (e) => {
                 self._json(200, {"ok": False, "error": str(exc)})
             except Exception as exc:
                 self._json(500, {"ok": False, "error": str(exc)})
+            return
+        if path == "/api/rack/vm":
+            if not self._require_auth(api=True):
+                return
+            try:
+                payload = self._read_json()
+                if not isinstance(payload, dict):
+                    payload = {}
+                result = rack_vm_action(int(payload.get("vmid")), str(payload.get("action") or ""))
+                self._json(200, result)
+            except ValueError as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
+            except Exception as exc:
+                self._json(500, {"ok": False, "error": str(exc)[:240]})
             return
         if path == "/api/backup/run":
             try:

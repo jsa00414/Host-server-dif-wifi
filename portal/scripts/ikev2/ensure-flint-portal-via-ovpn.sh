@@ -61,6 +61,9 @@ if p.is_file():
             continue
         if row.get("sealed") or str(row.get("pubkey") or "").strip():
             ips.append(ip)
+rack = os.environ.get("RACK_CONSOLE_IP", "192.168.8.188").strip()
+if rack.startswith("192.168.8."):
+    ips.append(rack)
 print(",".join(sorted(set(ips))))
 PY
 )"

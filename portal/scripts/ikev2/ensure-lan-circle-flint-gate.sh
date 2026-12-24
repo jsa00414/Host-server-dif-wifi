@@ -206,6 +206,11 @@ for row in data.get("pending") or []:
     guest_seen.add(ip)
     guest_ips.append(ip)
 
+# The rack touchscreen console stays on router DNS so it can open the portal.
+rack_console = os.environ.get("RACK_CONSOLE_IP", "192.168.8.188").strip()
+if rack_console in guest_ips:
+    guest_ips = [ip for ip in guest_ips if ip != rack_console]
+
 block_file.parent.mkdir(parents=True, exist_ok=True)
 lines = [
     "# Managed by ensure-lan-circle-flint-gate.sh",

@@ -288,7 +288,7 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || "Passkey login failed");
-        location.href = "/";
+        location.href = loginNext();
       } catch (ex) {
         err.textContent = ex.message || "Passkey failed";
         btn.disabled = false;
@@ -325,12 +325,16 @@
           btn.disabled = false;
           return;
         }
-        location.href = "/";
+        location.href = loginNext();
       } catch (ex) {
         err.textContent = ex.message || "Login failed";
         btn.disabled = false;
       }
     });
+    function loginNext() {
+      const next = new URLSearchParams(location.search).get("next") || "";
+      return next === "/rack" ? "/rack" : "/";
+    }
     loadBrand();
   </script>
 </body>
