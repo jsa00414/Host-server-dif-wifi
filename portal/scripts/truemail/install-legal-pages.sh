@@ -136,6 +136,11 @@ if command -v docker >/dev/null 2>&1; then
   done
 fi
 
+if id privetbooks >/dev/null 2>&1; then
+  chown -R privetbooks:privetbooks "$LEGAL_DIR"
+  chmod -R a+rX "$LEGAL_DIR"
+fi
+
 echo
 echo "Use these URLs in the Twilio A2P campaign:"
 echo "  Privacy Policy: https://mail.truemailor.com/privacy.html"

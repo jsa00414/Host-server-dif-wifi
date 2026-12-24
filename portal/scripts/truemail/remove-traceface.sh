@@ -343,6 +343,11 @@ if command -v docker >/dev/null 2>&1; then
   done
 fi
 
+if id privetbooks >/dev/null 2>&1; then
+  chown -R privetbooks:privetbooks "$SITE_DIR" "$LEGAL_DIR"
+  chmod -R a+rX "$SITE_DIR" "$LEGAL_DIR"
+fi
+
 echo
 echo "TraceFace removed. Public URLs:"
 echo "  https://truemailor.com/"
