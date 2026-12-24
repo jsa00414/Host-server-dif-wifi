@@ -8,6 +8,15 @@ Cloudflare proxies the domain to this VPS. Caddy serves the static files from `/
 sudo bash /opt/wireguard/port-forward-ui/scripts/sites/deploy-privetbooks.sh
 ```
 
+A manager key can edit only this site, over SFTP, as `privetbooks`:
+
+```bash
+sudo bash /opt/wireguard/port-forward-ui/scripts/sites/ensure-privetbooks-manager.sh --add-key 'ssh-ed25519 AAAA... comment'
+sftp privetbooks@SERVER
+```
+
+The login is chrooted. Site files are in `/site`.
+
 Cloudflare needs:
 
 - `privetbooks.com` A → `74.208.76.213`, proxied

@@ -16,6 +16,9 @@ WWW="www.privetbooks.com"
 mkdir -p "$DEST"
 cp -a "$SRC"/. "$DEST"/
 chmod -R a+rX "$DEST"
+if id privetbooks >/dev/null 2>&1; then
+  chown -R privetbooks:privetbooks "$DEST"
+fi
 
 python3 - "$CADDYFILE" <<'PY'
 from pathlib import Path
