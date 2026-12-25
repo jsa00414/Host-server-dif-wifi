@@ -126,6 +126,14 @@
       display: none;
     }
     .ghost.show { display: block; }
+    body.rack-signin {
+      align-items: center;
+      padding: 24px;
+    }
+    body.rack-signin .shell { width: min(520px, 100%); }
+    body.rack-signin .card { padding: 32px 28px 26px; }
+    body.rack-signin h1 { font-size: 2rem; }
+    body.rack-signin input, body.rack-signin button[type="submit"] { min-height: 56px; font-size: 1.05rem; }
     .err {
       min-height: 1.2em;
       margin: 0;
@@ -337,6 +345,7 @@
     }
     function applyRackSignIn() {
       if (loginNext() !== "/rack") return;
+      document.body.classList.add("rack-signin");
       document.getElementById("title").textContent = "Server rack";
       document.title = "Sign in · Server rack";
       const sub = document.getElementById("sub");
