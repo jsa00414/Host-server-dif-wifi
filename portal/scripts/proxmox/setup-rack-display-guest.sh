@@ -110,7 +110,8 @@ cat >/home/rack/.config/openbox/autostart <<'EOF'
 while ! curl -4 -fsS --max-time 5 -o /dev/null https://portal.vpstruelord.com/rack; do
   sleep 3
 done
-chromium --kiosk --noerrdialogs --disable-session-crashed-bubble \
+chromium --kiosk --start-fullscreen --window-position=0,0 --window-size=1920,1080 \
+  --noerrdialogs --disable-session-crashed-bubble \
   --check-for-update-interval=31536000 \
   https://portal.vpstruelord.com/rack &
 EOF

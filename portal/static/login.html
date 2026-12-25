@@ -194,7 +194,7 @@
       try {
         const res = await fetch("/api/branding");
         const data = await res.json();
-        if (data.title) {
+        if (data.title && loginNext() !== "/rack") {
           document.getElementById("title").textContent = data.title;
           document.title = "Sign in · " + data.title;
         }
@@ -335,7 +335,16 @@
       const next = new URLSearchParams(location.search).get("next") || "";
       return next === "/rack" ? "/rack" : "/";
     }
-    loadBrand();
+    function applyRackSignIn() {
+      if (loginNext() !== "/rack") return;
+      document.getElementById("title").textContent = "Server rack";
+      document.title = "Sign in · Server rack";
+      const sub = document.getElementById("sub");
+      sub.textContent = "Sign in to control the machines in this rack.";
+      sub.classList.add("show");
+    }
+    applyRackSignIn();
+    loadBrand().then(applyRackSignIn);
   </script>
 </body>
 </html>

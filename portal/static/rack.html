@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
-  <title>Rack control</title>
+  <title>Rack</title>
   <style>
     :root {
       --bg: #0b1210;
@@ -13,105 +13,87 @@
       --muted: #8aa396;
       --accent: #3ddea0;
       --danger: #ff6b6b;
-      --warn: #e2b45a;
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-family: "Segoe UI", sans-serif; }
-    body { display: grid; grid-template-rows: 64px 1fr 72px; }
-    header, nav { display: flex; align-items: center; gap: 10px; padding: 0 14px; background: #101916; border-color: var(--line); }
-    header { border-bottom: 1px solid var(--line); justify-content: space-between; }
-    nav { border-top: 1px solid var(--line); }
-    h1 { margin: 0; font-size: 1.15rem; }
-    .muted { color: var(--muted); font-size: .85rem; }
+    body { display: grid; grid-template-rows: auto 1fr auto; }
+    header, footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; background: #101916; }
+    header { border-bottom: 1px solid var(--line); }
+    footer { border-top: 1px solid var(--line); }
+    h1 { margin: 0; font-size: 1.2rem; }
+    .muted { color: var(--muted); font-size: .9rem; }
     main { overflow: auto; padding: 12px; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
     .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
-    .card h2 { margin: 0 0 8px; font-size: 1rem; }
+    .card h2 { margin: 0 0 6px; font-size: .95rem; color: var(--muted); font-weight: 600; }
     .stat { font-size: 1.35rem; font-weight: 700; }
     .ok { color: var(--accent); }
     .bad { color: var(--danger); }
-    .vm { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); }
+    .vm { display: grid; grid-template-columns: 1fr; gap: 8px; padding: 12px 0; border-top: 1px solid var(--line); }
     .vm:first-of-type { border-top: 0; }
-    button, .tab {
+    button {
       min-height: 48px; border: 1px solid var(--line); border-radius: 12px;
       background: #1b2a24; color: var(--text); font-size: 1rem; padding: 0 14px;
     }
-    button.primary, .tab.active { background: rgba(61,222,160,.16); border-color: rgba(61,222,160,.45); color: var(--accent); }
+    button.primary { background: rgba(61,222,160,.16); border-color: rgba(61,222,160,.45); color: var(--accent); }
     button.danger { color: var(--danger); }
-    .actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-    .tab { flex: 1; }
-    iframe { width: 100%; height: calc(100vh - 160px); border: 0; background: #000; border-radius: 12px; }
-    .hidden { display: none; }
-    .note { margin-top: 8px; }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .actions button { flex: 1; }
   </style>
 </head>
 <body>
   <header>
     <div>
-      <h1>Rack control</h1>
-      <div class="muted" id="clock">Proxmox and VPS</div>
+      <h1>Server rack</h1>
+      <div class="muted" id="clock">Local machines</div>
     </div>
     <div class="muted" id="summary">Loading…</div>
   </header>
   <main>
-    <section id="view-home">
-      <div class="grid">
-        <div class="card">
-          <h2>Proxmox</h2>
-          <div class="stat" id="pveState">—</div>
-          <div class="muted" id="pveMeta"></div>
-        </div>
-        <div class="card">
-          <h2>VPS</h2>
-          <div class="stat" id="vpsState">—</div>
-          <div class="muted" id="vpsMeta"></div>
-        </div>
+    <div class="stats">
+      <div class="card">
+        <h2>Host</h2>
+        <div class="stat" id="pveState">—</div>
+        <div class="muted" id="pveMeta"></div>
       </div>
-      <div class="card" style="margin-top:10px">
-        <h2>Machines</h2>
-        <div id="vmList"></div>
+      <div class="card">
+        <h2>Memory free</h2>
+        <div class="stat" id="memState">—</div>
+        <div class="muted" id="memMeta"></div>
       </div>
-    </section>
-    <section id="view-proxmox" class="hidden">
-      <button class="primary" id="openPve" type="button">Open full Proxmox control</button>
-      <p class="muted note">The Proxmox console uses the local host address, so it stays reachable from this rack screen.</p>
-    </section>
-    <section id="view-vps" class="hidden">
-      <iframe id="portalFrame" title="VPS portal" src="about:blank"></iframe>
-    </section>
+    </div>
+    <div class="card">
+      <h2>Machines in this rack</h2>
+      <div id="vmList"></div>
+    </div>
   </main>
-  <nav>
-    <button class="tab active" data-view="home" type="button">Home</button>
-    <button class="tab" data-view="proxmox" type="button">Proxmox</button>
-    <button class="tab" data-view="vps" type="button">VPS</button>
-  </nav>
+  <footer>
+    <button type="button" id="openPve">Open Proxmox</button>
+    <button class="primary" type="button" id="openManager">Open Server Manager</button>
+  </footer>
   <script>
     const state = { proxmoxUi: "https://192.168.8.162:8006/" };
-    function show(view) {
-      for (const id of ["home", "proxmox", "vps"]) {
-        document.getElementById("view-" + id).classList.toggle("hidden", id !== view);
-      }
-      document.querySelectorAll(".tab").forEach((btn) => btn.classList.toggle("active", btn.dataset.view === view));
-      if (view === "vps") {
-        const frame = document.getElementById("portalFrame");
-        if (frame.src === "about:blank") frame.src = "/?embed=1";
-      }
-    }
-    document.querySelectorAll(".tab").forEach((btn) => btn.addEventListener("click", () => show(btn.dataset.view)));
+    const screens = {
+      103: "the HDMI rack screen",
+      105: "this rack display",
+    };
     document.getElementById("openPve").addEventListener("click", () => { location.href = state.proxmoxUi; });
+    document.getElementById("openManager").addEventListener("click", () => { location.href = "/"; });
 
     function fmtUptime(sec) {
       sec = Number(sec) || 0;
-      const h = Math.floor(sec / 3600);
+      const d = Math.floor(sec / 86400);
+      const h = Math.floor((sec % 86400) / 3600);
+      if (d) return d + "d " + h + "h";
       const m = Math.floor((sec % 3600) / 60);
       return h + "h " + m + "m";
     }
     async function vmAction(vmid, action, name) {
-      if (vmid === 103 && action !== "start") {
-        if (!confirm(name + " is the rack display. " + action + " will blank this screen. Continue?")) return;
-      } else if (!confirm(action + " " + name + "?")) {
-        return;
-      }
+      const screen = screens[vmid];
+      const warning = screen && action !== "start"
+        ? name + " drives " + screen + ". " + action + " will blank that screen. Continue?"
+        : action + " " + name + "?";
+      if (!confirm(warning)) return;
       const res = await fetch("/api/rack/vm", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -129,7 +111,8 @@
         const row = document.createElement("div");
         row.className = "vm";
         const running = vm.status === "running";
-        row.innerHTML = "<div><strong>" + vm.vmid + " · " + vm.name + "</strong><div class='muted'>" + vm.status + (vm.console ? " · rack display" : "") + "</div></div>";
+        const role = screens[vm.vmid] ? " · " + screens[vm.vmid] : "";
+        row.innerHTML = "<div><strong>" + vm.name + "</strong><div class='muted'>" + vm.status + role + "</div></div>";
         const actions = document.createElement("div");
         actions.className = "actions";
         const buttons = running
@@ -153,18 +136,17 @@
       const data = await res.json();
       state.proxmoxUi = data.proxmox_ui || state.proxmoxUi;
       const pve = data.proxmox || {};
-      const vps = data.vps || {};
       document.getElementById("pveState").textContent = pve.ok ? "Online" : "Offline";
       document.getElementById("pveState").className = "stat " + (pve.ok ? "ok" : "bad");
       document.getElementById("pveMeta").textContent = pve.ok
-        ? (pve.host || "pve") + " · up " + fmtUptime(pve.uptime_sec) + " · " + (pve.mem_avail_mb || 0) + " MB free"
+        ? (pve.host || "pve") + " · up " + fmtUptime(pve.uptime_sec)
         : (pve.error || "unreachable");
-      const services = vps.services || {};
-      const down = Object.values(services).filter((v) => v !== "active").length;
-      document.getElementById("vpsState").textContent = down ? down + " services down" : "Online";
-      document.getElementById("vpsState").className = "stat " + (down ? "bad" : "ok");
-      document.getElementById("vpsMeta").textContent = (vps.hostname || "vps") + " · load " + (vps.load || "—") + " · up " + fmtUptime(vps.uptime_sec);
-      document.getElementById("summary").textContent = (pve.vms || []).filter((vm) => vm.status === "running").length + " machines running";
+      const free = pve.mem_avail_mb || 0;
+      const total = pve.mem_total_mb || 0;
+      document.getElementById("memState").textContent = pve.ok ? Math.round(free / 1024 * 10) / 10 + " GB" : "—";
+      document.getElementById("memMeta").textContent = pve.ok && total ? "of " + Math.round(total / 1024) + " GB" : "";
+      const running = (pve.vms || []).filter((vm) => vm.status === "running").length;
+      document.getElementById("summary").textContent = running + " of " + (pve.vms || []).length + " running";
       renderVms(pve.vms || []);
       document.getElementById("clock").textContent = new Date().toLocaleString();
     }

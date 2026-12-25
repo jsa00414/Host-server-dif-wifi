@@ -10558,7 +10558,7 @@ def _upsert_env_file(path: Path, updates: dict[str, str]) -> None:
         pass
 
 
-RACK_CONSOLE_VMID = 103
+RACK_CONSOLE_VMIDS = {103, 105}
 RACK_VM_ACTIONS = {"start", "shutdown", "reboot", "stop"}
 
 
@@ -10638,7 +10638,7 @@ def rack_status() -> dict:
                     "vmid": int(parts[0]),
                     "name": parts[1],
                     "status": parts[2],
-                    "console": int(parts[0]) == RACK_CONSOLE_VMID,
+                    "console": int(parts[0]) in RACK_CONSOLE_VMIDS,
                 }
             )
         proxmox["vms"] = vms
@@ -23913,11 +23913,19 @@ document.getElementById('f').onsubmit = async (e) => {
         if path in ("/claim", "/claim/", "/claim/api", "/api/plex/claim"):
             return self.do_GET()
         if not self._is_authed():
+            if path in ("/rack", "/rack/"):
+                self.send_response(302)
+                self.send_header("Location", "/?next=/rack")
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                return
             if path.startswith("/api/") or path.startswith("/claim"):
                 self._unauthorized(api=True)
             else:
                 self._unauthorized(api=False)
             return
+        if path in ("/rack", "/rack/"):
+            return self.do_GET()
         if path == NAS_FILES_PREFIX or path.startswith(NAS_FILES_PREFIX + "/"):
             return proxy_nas_files_request(self, "HEAD")
         if path == BUFFALO_PREFIX or path.startswith(BUFFALO_PREFIX + "/"):
