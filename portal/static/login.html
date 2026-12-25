@@ -370,6 +370,20 @@
       const sub = document.getElementById("sub");
       sub.textContent = "Unlock the rack panel.";
       sub.classList.add("show");
+      const pass = document.getElementById("pass");
+      if (!document.getElementById("showPass")) {
+        const toggle = document.createElement("button");
+        toggle.type = "button";
+        toggle.id = "showPass";
+        toggle.className = "ghost show";
+        toggle.textContent = "Show password";
+        toggle.addEventListener("click", () => {
+          const hidden = pass.type === "password";
+          pass.type = hidden ? "text" : "password";
+          toggle.textContent = hidden ? "Hide password" : "Show password";
+        });
+        pass.closest("label").appendChild(toggle);
+      }
     }
     applyRackSignIn();
     loadBrand().then(applyRackSignIn);

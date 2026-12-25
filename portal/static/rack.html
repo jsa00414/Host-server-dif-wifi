@@ -7,14 +7,12 @@
   <style>
     :root {
       --bg: #07090c;
-      --steel: #151b22;
       --bay: #10161c;
       --line: rgba(196, 214, 206, 0.12);
       --text: #f3f7f4;
       --muted: #8ea097;
       --led: #3ddea0;
       --idle: #6d7c86;
-      --warn: #e2b45a;
       --danger: #ff7b7b;
     }
     * { box-sizing: border-box; }
@@ -37,7 +35,7 @@
       display: grid; place-items: center;
       background: linear-gradient(160deg, #1d2a24, #101816);
       border: 1px solid rgba(61,222,160,.35);
-      color: var(--led); font-weight: 800; letter-spacing: .04em;
+      color: var(--led); font-weight: 800;
     }
     h1 { margin: 0; font-size: 1.25rem; letter-spacing: .08em; text-transform: uppercase; }
     .muted { color: var(--muted); font-size: .86rem; }
@@ -46,7 +44,6 @@
       background: linear-gradient(180deg, #1a222b, #12181e);
       border: 1px solid var(--line);
       border-radius: 18px;
-      box-shadow: inset 0 1px 0 rgba(255,255,255,.04);
     }
     .bezel { padding: 14px; display: grid; align-content: start; gap: 14px; }
     .label { color: var(--muted); font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; }
@@ -55,37 +52,29 @@
     .bad { color: var(--danger); }
     .meter { height: 8px; border-radius: 99px; background: #0b1014; overflow: hidden; margin-top: 8px; }
     .meter > span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #1f8f68, var(--led)); }
-    .chassis {
-      min-height: 0; overflow: auto; padding: 10px 10px 10px 8px;
-      display: grid; grid-template-columns: 18px 1fr; gap: 8px;
-    }
-    .rail {
-      border-radius: 10px;
-      background:
-        radial-gradient(circle at 50% 12px, #2a333c 0 3px, transparent 4px),
-        radial-gradient(circle at 50% calc(100% - 12px), #2a333c 0 3px, transparent 4px),
-        linear-gradient(90deg, #2a333d, #171e25);
-      border: 1px solid rgba(255,255,255,.05);
-    }
+    .chassis { min-height: 0; overflow: auto; padding: 10px; display: grid; grid-template-rows: auto 1fr; gap: 8px; }
+    .filters { display: flex; gap: 8px; }
+    .filters button { flex: 1; }
+    .filters button.on { background: rgba(61,222,160,.16); border-color: rgba(61,222,160,.45); color: var(--led); }
     .bays { display: grid; gap: 8px; align-content: start; }
     .bay {
       display: grid; grid-template-columns: 54px 1fr auto; gap: 10px; align-items: center;
       min-height: 68px; padding: 8px 10px;
-      background:
-        linear-gradient(180deg, rgba(255,255,255,.03), transparent 40%),
-        var(--bay);
-      border: 1px solid var(--line);
-      border-radius: 12px;
+      background: linear-gradient(180deg, rgba(255,255,255,.03), transparent 40%), var(--bay);
+      border: 1px solid var(--line); border-radius: 12px; cursor: pointer;
     }
     .bay.live { border-color: rgba(61,222,160,.28); box-shadow: inset 3px 0 0 var(--led); }
-    .slot { color: var(--muted); font-variant-numeric: tabular-nums; font-weight: 700; letter-spacing: .04em; }
-    .led {
-      width: 12px; height: 12px; border-radius: 50%; background: var(--idle);
-      box-shadow: inset 0 0 0 2px rgba(0,0,0,.35);
-    }
+    .bay.selected { outline: 2px solid rgba(61,222,160,.7); }
+    .bay.busy { opacity: .7; }
+    .slot { color: var(--muted); font-weight: 700; }
+    .led { width: 12px; height: 12px; border-radius: 50%; background: var(--idle); }
     .bay.live .led { background: var(--led); box-shadow: 0 0 10px rgba(61,222,160,.8); }
     .who { display: flex; align-items: center; gap: 10px; }
     .name { font-weight: 700; }
+    .detail { grid-column: 1 / -1; display: none; gap: 8px; padding-top: 4px; }
+    .bay.selected .detail { display: grid; }
+    .facts { display: flex; gap: 8px; flex-wrap: wrap; }
+    .facts span { background: #0c1217; border: 1px solid var(--line); border-radius: 999px; padding: 6px 10px; color: var(--muted); font-size: .85rem; }
     button {
       min-height: 42px; border: 1px solid var(--line); border-radius: 11px;
       background: #1a232c; color: var(--text); font-size: .95rem; padding: 0 12px;
@@ -93,7 +82,17 @@
     button.primary, button.start { background: rgba(61,222,160,.14); border-color: rgba(61,222,160,.4); color: var(--led); }
     button.danger { color: var(--danger); }
     .actions { display: flex; gap: 6px; }
-    footer button { min-width: 170px; }
+    footer button { min-width: 150px; }
+    .sheet, .toast {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      background: #151d24; border: 1px solid var(--line); border-radius: 16px;
+      box-shadow: 0 18px 50px rgba(0,0,0,.45);
+    }
+    .sheet { bottom: 78px; width: min(520px, calc(100% - 24px)); padding: 16px; display: none; }
+    .sheet.show { display: grid; gap: 12px; }
+    .sheet p { margin: 0; }
+    .toast { top: 78px; padding: 10px 14px; display: none; }
+    .toast.show { display: block; }
     @media (max-width: 900px) {
       main { grid-template-columns: 1fr; }
       .bezel { grid-template-columns: 1fr 1fr; }
@@ -131,37 +130,78 @@
       </div>
     </aside>
     <section class="chassis">
-      <div class="rail" aria-hidden="true"></div>
+      <div class="filters">
+        <button type="button" data-filter="all" class="on">All</button>
+        <button type="button" data-filter="running">Running</button>
+        <button type="button" data-filter="stopped">Stopped</button>
+      </div>
       <div class="bays" id="vmList"></div>
     </section>
   </main>
   <footer>
+    <button type="button" id="refreshBtn">Refresh</button>
     <button type="button" id="openPve">Open Proxmox</button>
     <button class="primary" type="button" id="openManager">Open Server Manager</button>
   </footer>
+  <div class="sheet" id="sheet">
+    <p id="sheetText"></p>
+    <div class="actions">
+      <button type="button" id="sheetCancel">Cancel</button>
+      <button class="primary" type="button" id="sheetGo">Confirm</button>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
   <script>
-    const state = { proxmoxUi: "https://192.168.8.162:8006/" };
-    const screens = {
-      103: "HDMI rack screen",
-      105: "this display",
-    };
+    const state = { proxmoxUi: "https://192.168.8.162:8006/", filter: "all", selected: 0, busy: 0, vms: [] };
+    const screens = { 103: "HDMI rack screen", 105: "this display" };
     document.getElementById("openPve").addEventListener("click", () => { location.href = state.proxmoxUi; });
     document.getElementById("openManager").addEventListener("click", () => { location.href = "/"; });
+    document.getElementById("refreshBtn").addEventListener("click", () => refresh(true));
+    document.querySelectorAll(".filters button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.filter = btn.dataset.filter;
+        document.querySelectorAll(".filters button").forEach((b) => b.classList.toggle("on", b === btn));
+        renderVms();
+      });
+    });
 
     function fmtUptime(sec) {
       sec = Number(sec) || 0;
       const d = Math.floor(sec / 86400);
       const h = Math.floor((sec % 86400) / 3600);
       if (d) return d + "d " + h + "h";
-      const m = Math.floor((sec % 3600) / 60);
-      return h + "h " + m + "m";
+      return h + "h " + Math.floor((sec % 3600) / 60) + "m";
+    }
+    function toast(text) {
+      const el = document.getElementById("toast");
+      el.textContent = text;
+      el.classList.add("show");
+      clearTimeout(toast.timer);
+      toast.timer = setTimeout(() => el.classList.remove("show"), 2400);
+    }
+    function ask(text) {
+      return new Promise((resolve) => {
+        const sheet = document.getElementById("sheet");
+        document.getElementById("sheetText").textContent = text;
+        sheet.classList.add("show");
+        const done = (ok) => {
+          sheet.classList.remove("show");
+          document.getElementById("sheetGo").onclick = null;
+          document.getElementById("sheetCancel").onclick = null;
+          resolve(ok);
+        };
+        document.getElementById("sheetGo").onclick = () => done(true);
+        document.getElementById("sheetCancel").onclick = () => done(false);
+      });
     }
     async function vmAction(vmid, action, name) {
       const screen = screens[vmid];
       const warning = screen && action !== "start"
-        ? name + " drives " + screen + ". " + action + " will blank that screen. Continue?"
+        ? name + " drives " + screen + ". " + action + " will blank that screen."
         : action + " " + name + "?";
-      if (!confirm(warning)) return;
+      if (!(await ask(warning))) return;
+      state.busy = vmid;
+      renderVms();
       const res = await fetch("/api/rack/vm", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -169,18 +209,26 @@
         body: JSON.stringify({ vmid, action }),
       });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data.ok) alert(data.error || "Action failed");
+      state.busy = 0;
+      toast(!res.ok || !data.ok ? (data.error || "Action failed") : name + " " + action + " sent");
       await refresh();
     }
-    function renderVms(vms) {
+    function renderVms() {
       const root = document.getElementById("vmList");
       root.innerHTML = "";
-      for (const vm of vms || []) {
+      const vms = state.vms.filter((vm) => state.filter === "all" || vm.status === state.filter || (state.filter === "stopped" && vm.status !== "running"));
+      for (const vm of vms) {
         const row = document.createElement("div");
         const running = vm.status === "running";
-        row.className = "bay" + (running ? " live" : "");
+        row.className = "bay" + (running ? " live" : "") + (state.selected === vm.vmid ? " selected" : "") + (state.busy === vm.vmid ? " busy" : "");
+        row.dataset.vmid = String(vm.vmid);
         const role = screens[vm.vmid] ? " · " + screens[vm.vmid] : "";
-        row.innerHTML = "<div class='slot'>" + vm.vmid + "</div><div class='who'><span class='led'></span><div><div class='name'>" + vm.name + "</div><div class='muted'>" + vm.status + role + "</div></div></div>";
+        const mem = vm.mem_mb ? Math.round(vm.mem_mb / 1024 * 10) / 10 + " GB assigned" : "memory unknown";
+        const disk = vm.disk_gb ? vm.disk_gb + " GB disk" : "disk unknown";
+        row.innerHTML = "<div class='slot'>" + vm.vmid + "</div><div class='who'><span class='led'></span><div><div class='name'>" + vm.name + "</div><div class='muted'>" + (state.busy === vm.vmid ? "working…" : vm.status) + role + "</div></div></div><div></div>";
+        const detail = document.createElement("div");
+        detail.className = "detail";
+        detail.innerHTML = "<div class='facts'><span>" + mem + "</span><span>" + disk + "</span><span>bay " + vm.vmid + "</span></div>";
         const actions = document.createElement("div");
         actions.className = "actions";
         const buttons = running
@@ -190,23 +238,30 @@
           const btn = document.createElement("button");
           btn.type = "button";
           btn.textContent = label;
+          btn.disabled = state.busy === vm.vmid;
           if (action === "stop") btn.className = "danger";
           if (action === "start") btn.className = "start";
-          btn.addEventListener("click", () => vmAction(vm.vmid, action, vm.name));
+          btn.addEventListener("click", (ev) => { ev.stopPropagation(); vmAction(vm.vmid, action, vm.name); });
           actions.appendChild(btn);
         }
-        row.appendChild(actions);
+        detail.appendChild(actions);
+        row.appendChild(detail);
+        row.addEventListener("click", () => {
+          state.selected = state.selected === vm.vmid ? 0 : vm.vmid;
+          renderVms();
+        });
         root.appendChild(row);
       }
+      if (!vms.length) root.innerHTML = "<div class='muted'>No machines in this view.</div>";
     }
-    async function refresh() {
+    async function refresh(manual) {
       const res = await fetch("/api/rack/status", { credentials: "include" });
       if (res.status === 401) { location.href = "/?next=/rack"; return; }
       const data = await res.json();
       state.proxmoxUi = data.proxmox_ui || state.proxmoxUi;
       const pve = data.proxmox || {};
-      const vms = pve.vms || [];
-      const running = vms.filter((vm) => vm.status === "running").length;
+      state.vms = pve.vms || [];
+      const running = state.vms.filter((vm) => vm.status === "running").length;
       document.getElementById("pveState").textContent = pve.ok ? "Online" : "Offline";
       document.getElementById("pveState").className = "stat " + (pve.ok ? "ok" : "bad");
       document.getElementById("pveMeta").textContent = pve.ok
@@ -219,13 +274,14 @@
       document.getElementById("memMeta").textContent = pve.ok && total ? usedPct + "% in use" : "";
       document.getElementById("memBar").style.width = pve.ok ? usedPct + "%" : "0%";
       document.getElementById("runState").textContent = pve.ok ? String(running) : "—";
-      document.getElementById("runMeta").textContent = pve.ok ? "of " + vms.length + " machines" : "";
+      document.getElementById("runMeta").textContent = pve.ok ? "of " + state.vms.length + " machines" : "";
       document.getElementById("summary").textContent = pve.ok ? running + " bays running" : "Rack offline";
-      renderVms(vms);
+      renderVms();
       document.getElementById("clock").textContent = new Date().toLocaleString();
+      if (manual) toast("Rack refreshed");
     }
     refresh();
-    setInterval(refresh, 8000);
+    setInterval(() => refresh(false), 8000);
   </script>
 </body>
 </html>

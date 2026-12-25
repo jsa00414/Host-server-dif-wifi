@@ -10633,11 +10633,25 @@ def rack_status() -> dict:
             parts = line.split()
             if len(parts) < 3 or not parts[0].isdigit():
                 continue
+            mem_mb = 0
+            disk_gb = 0.0
+            if len(parts) > 3:
+                try:
+                    mem_mb = int(float(parts[3]))
+                except ValueError:
+                    mem_mb = 0
+            if len(parts) > 4:
+                try:
+                    disk_gb = float(parts[4])
+                except ValueError:
+                    disk_gb = 0.0
             vms.append(
                 {
                     "vmid": int(parts[0]),
                     "name": parts[1],
                     "status": parts[2],
+                    "mem_mb": mem_mb,
+                    "disk_gb": disk_gb,
                     "console": int(parts[0]) in RACK_CONSOLE_VMIDS,
                 }
             )
