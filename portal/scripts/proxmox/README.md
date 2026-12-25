@@ -4,6 +4,15 @@
 
 The 9-inch rack display is driven by `win11-hdmi` (`192.168.8.188`). After portal login, open `https://portal.vpstruelord.com/rack` on that screen for Proxmox machine controls and the VPS portal.
 
+## 10-inch rack display
+
+VM `105` (`rack-display`, `192.168.8.195`) is a small Debian kiosk for the 10-inch server display. It opens the portal rack console. The USB-A to HDMI cable is not here yet. After it is plugged into the Proxmox host, `attach-rack-display-usb.sh` passes that adapter through to VM 105. The HDMI capture dongle stays on `win11-hdmi`.
+
+```bash
+bash /root/create-rack-display-vm.sh
+bash /usr/local/sbin/attach-rack-display-usb.sh
+```
+
 ```bash
 sudo bash /opt/wireguard/port-forward-ui/scripts/proxmox/ensure-rack-console.sh
 ```
