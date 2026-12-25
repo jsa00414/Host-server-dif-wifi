@@ -91,8 +91,17 @@
     .sheet { bottom: 78px; width: min(520px, calc(100% - 24px)); padding: 16px; display: none; }
     .sheet.show { display: grid; gap: 12px; }
     .sheet p { margin: 0; }
-    .toast { top: 78px; padding: 10px 14px; display: none; }
+    .toast { top: 78px; padding: 10px 14px; display: none; z-index: 5; }
     .toast.show { display: block; }
+    .viewer {
+      position: fixed; inset: 0; background: rgba(4, 7, 9, .94);
+      display: none; grid-template-rows: auto 1fr; z-index: 8;
+    }
+    .viewer.show { display: grid; }
+    .viewer header { border-bottom: 1px solid var(--line); }
+    .viewer .stage { min-height: 0; display: grid; place-items: center; padding: 12px; }
+    .viewer img { max-width: 100%; max-height: 100%; border-radius: 12px; background: #000; }
+    .viewer .empty { color: var(--muted); text-align: center; padding: 24px; }
     @media (max-width: 900px) {
       main { grid-template-columns: 1fr; }
       .bezel { grid-template-columns: 1fr 1fr; }
@@ -151,8 +160,21 @@
     </div>
   </div>
   <div class="toast" id="toast"></div>
+  <div class="viewer" id="viewer">
+    <header>
+      <div>
+        <div class="name" id="viewerTitle">VM viewer</div>
+        <div class="muted" id="viewerMeta">Live console</div>
+      </div>
+      <button type="button" id="viewerClose">Close</button>
+    </header>
+    <div class="stage">
+      <img id="viewerImage" alt="VM screen" hidden />
+      <div class="empty" id="viewerEmpty">Opening screen…</div>
+    </div>
+  </div>
   <script>
-    const state = { proxmoxUi: "https://192.168.8.162:8006/", filter: "all", selected: 0, busy: 0, vms: [] };
+    const state = { proxmoxUi: "https://192.168.8.162:8006/", filter: "all", selected: 0, busy: 0, viewing: 0, vms: [] };
     const screens = { 103: "HDMI rack screen", 105: "this display" };
     document.getElementById("openPve").addEventListener("click", () => { location.href = state.proxmoxUi; });
     document.getElementById("openManager").addEventListener("click", () => { location.href = "/"; });
@@ -232,7 +254,7 @@
         const actions = document.createElement("div");
         actions.className = "actions";
         const buttons = running
-          ? [["shutdown", "Shut down"], ["reboot", "Reboot"], ["stop", "Stop"]]
+          ? [["view", "View"], ["shutdown", "Shut down"], ["reboot", "Reboot"], ["stop", "Stop"]]
           : [["start", "Start"]];
         for (const [action, label] of buttons) {
           const btn = document.createElement("button");
@@ -241,7 +263,11 @@
           btn.disabled = state.busy === vm.vmid;
           if (action === "stop") btn.className = "danger";
           if (action === "start") btn.className = "start";
-          btn.addEventListener("click", (ev) => { ev.stopPropagation(); vmAction(vm.vmid, action, vm.name); });
+          btn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            if (action === "view") openViewer(vm);
+            else vmAction(vm.vmid, action, vm.name);
+          });
           actions.appendChild(btn);
         }
         detail.appendChild(actions);
@@ -280,6 +306,52 @@
       document.getElementById("clock").textContent = new Date().toLocaleString();
       if (manual) toast("Rack refreshed");
     }
+    function closeViewer() {
+      state.viewing = 0;
+      clearInterval(openViewer.timer);
+      document.getElementById("viewer").classList.remove("show");
+    }
+    function loadViewerFrame() {
+      if (!state.viewing) return;
+      const img = document.getElementById("viewerImage");
+      const empty = document.getElementById("viewerEmpty");
+      const next = new Image();
+      next.onload = () => {
+        img.src = next.src;
+        img.hidden = false;
+        empty.hidden = true;
+      };
+      next.onerror = async () => {
+        img.hidden = true;
+        empty.hidden = false;
+        try {
+          const res = await fetch("/api/rack/screen?vmid=" + state.viewing, { credentials: "include" });
+          const data = await res.json().catch(() => ({}));
+          empty.textContent = data.error || "Screen unavailable";
+        } catch (_) {
+          empty.textContent = "Screen unavailable";
+        }
+      };
+      next.src = "/api/rack/screen?vmid=" + state.viewing + "&t=" + Date.now();
+    }
+    function openViewer(vm) {
+      state.viewing = vm.vmid;
+      document.getElementById("viewerTitle").textContent = vm.name;
+      document.getElementById("viewerMeta").textContent = vm.screen === false
+        ? "This machine uses the rack GPU, so its screen is on its own display."
+        : "Live console";
+      document.getElementById("viewerImage").hidden = true;
+      document.getElementById("viewerEmpty").hidden = false;
+      document.getElementById("viewerEmpty").textContent = vm.screen === false
+        ? "No virtual screen on this machine."
+        : "Opening screen…";
+      document.getElementById("viewer").classList.add("show");
+      clearInterval(openViewer.timer);
+      if (vm.screen === false) return;
+      loadViewerFrame();
+      openViewer.timer = setInterval(loadViewerFrame, 2000);
+    }
+    document.getElementById("viewerClose").addEventListener("click", closeViewer);
     refresh();
     setInterval(() => refresh(false), 8000);
   </script>

@@ -10608,8 +10608,11 @@ def rack_status() -> dict:
     proc = proxmox_ssh(
         "hostname; awk '{print int($1)}' /proc/uptime; "
         "awk '/MemTotal/ {t=$2} /MemAvailable/ {a=$2} END {print t, a}' /proc/meminfo; "
-        "qm list",
-        timeout=20,
+        "qm list; echo ---VGA---; "
+        "qm list | awk 'NR>1 {print $1}' | while read -r id; do "
+        "vga=$(qm config \"$id\" | awk -F': ' '/^vga:/{print $2; exit}'); "
+        "echo \"$id ${vga:-std}\"; done",
+        timeout=25,
     )
     if proc.returncode != 0:
         proxmox["error"] = (proc.stderr or proc.stdout or "proxmox unreachable").strip()[:240]
@@ -10629,6 +10632,14 @@ def rack_status() -> dict:
             proxmox["mem_total_mb"] = 0
             proxmox["mem_avail_mb"] = 0
         vms = []
+        vga_by_id = {}
+        if "---VGA---" in lines:
+            split_at = lines.index("---VGA---")
+            for line in lines[split_at + 1 :]:
+                bits = line.split(None, 1)
+                if bits and bits[0].isdigit():
+                    vga_by_id[int(bits[0])] = bits[1] if len(bits) > 1 else "std"
+            lines = lines[:split_at]
         for line in lines[3:]:
             parts = line.split()
             if len(parts) < 3 or not parts[0].isdigit():
@@ -10653,6 +10664,8 @@ def rack_status() -> dict:
                     "mem_mb": mem_mb,
                     "disk_gb": disk_gb,
                     "console": int(parts[0]) in RACK_CONSOLE_VMIDS,
+                    "vga": vga_by_id.get(int(parts[0]), "std"),
+                    "screen": not str(vga_by_id.get(int(parts[0]), "std")).startswith("none"),
                 }
             )
         proxmox["vms"] = vms
@@ -10663,6 +10676,53 @@ def rack_status() -> dict:
         "vps": vps,
         "proxmox": proxmox,
     }
+
+
+def rack_vm_screen(vmid: int) -> bytes:
+    """Return a PNG of a running VM console."""
+    if vmid < 100 or vmid > 9999:
+        raise ValueError("bad vmid")
+    listed = proxmox_ssh("qm list", timeout=15)
+    if listed.returncode != 0:
+        raise RuntimeError((listed.stderr or "qm list failed").strip()[:200])
+    status = ""
+    known = False
+    for line in (listed.stdout or "").splitlines():
+        parts = line.split()
+        if parts and parts[0].isdigit() and int(parts[0]) == vmid:
+            known = True
+            status = parts[2] if len(parts) > 2 else ""
+            break
+    if not known:
+        raise ValueError("unknown vmid")
+    if status != "running":
+        raise RuntimeError("machine is stopped")
+    remote = (
+        "vga=$(qm config {vmid} | awk -F': ' '/^vga:/{{print $2; exit}}'); "
+        "case \"$vga\" in none*) echo NOSCREEN; exit 3;; esac; "
+        "ppm=/tmp/rack-screen-{vmid}.ppm; png=/tmp/rack-screen-{vmid}.png; "
+        "rm -f \"$ppm\" \"$png\"; "
+        "printf 'screendump %s\\n' \"$ppm\" | qm monitor {vmid} >/dev/null; "
+        "test -s \"$ppm\"; "
+        "convert \"$ppm\" -resize '1280x720>' \"$png\"; "
+        "base64 -w0 \"$png\"; "
+        "rm -f \"$ppm\" \"$png\""
+    ).format(vmid=vmid)
+    proc = proxmox_ssh(remote, timeout=30)
+    out = (proc.stdout or "").strip()
+    if proc.returncode == 3 or out == "NOSCREEN":
+        raise RuntimeError("this machine has no virtual screen")
+    if proc.returncode != 0 or not out:
+        raise RuntimeError((proc.stderr or proc.stdout or "screen capture failed").strip()[:240])
+    import base64
+
+    try:
+        png = base64.b64decode(out, validate=True)
+    except Exception as exc:
+        raise RuntimeError("screen capture was unreadable") from exc
+    if not png.startswith(b"\x89PNG"):
+        raise RuntimeError("screen capture was not an image")
+    return png
 
 
 def rack_vm_action(vmid: int, action: str) -> dict:
@@ -22832,6 +22892,24 @@ document.getElementById('f').onsubmit = async (e) => {
                 self._json(200, rack_status())
             except Exception as exc:
                 self._json(500, {"ok": False, "error": str(exc)[:240]})
+            return
+        if path == "/api/rack/screen":
+            if not self._require_auth(api=True):
+                return
+            try:
+                query = parse_qs(urlparse(self.path).query)
+                vmid = int((query.get("vmid") or ["0"])[0])
+                png = rack_vm_screen(vmid)
+                self.send_response(200)
+                self.send_header("Content-Type", "image/png")
+                self.send_header("Content-Length", str(len(png)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(png)
+            except ValueError as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
+            except Exception as exc:
+                self._json(409, {"ok": False, "error": str(exc)[:240]})
             return
         if path in ("/", "/index.html"):
             if self._is_sms_host():
