@@ -1,0 +1,9 @@
+[Unit]
+Description=Cut iPhone USB power when nothing needs the phone
+After=usbmuxd.service
+Wants=usbmuxd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/iphone-charge-limit.sh idle
+Nice=10

@@ -1,0 +1,10 @@
+[Unit]
+Description=Keep the Plex container internet path through the VPN
+
+[Timer]
+OnBootSec=20
+OnUnitActiveSec=30
+AccuracySec=5
+
+[Install]
+WantedBy=timers.target

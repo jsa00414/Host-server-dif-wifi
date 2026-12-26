@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Rack</title>
+  <style>
+    :root {
+      --bg: #07090c;
+      --bay: #10161c;
+      --line: rgba(196, 214, 206, 0.12);
+      --text: #f3f7f4;
+      --muted: #8ea097;
+      --led: #3ddea0;
+      --idle: #6d7c86;
+      --danger: #ff7b7b;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; color: var(--text); font-family: "Segoe UI", sans-serif; }
+    body {
+      display: grid; grid-template-rows: auto 1fr auto;
+      background:
+        radial-gradient(900px 280px at 50% -40px, rgba(61,222,160,.12), transparent 60%),
+        linear-gradient(180deg, #0c1116, #07090c 40%);
+    }
+    header, footer {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 10px 16px;
+    }
+    header { border-bottom: 1px solid var(--line); }
+    footer { border-top: 1px solid var(--line); background: rgba(0,0,0,.25); }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .mark {
+      width: 42px; height: 42px; border-radius: 12px;
+      display: grid; place-items: center;
+      background: linear-gradient(160deg, #1d2a24, #101816);
+      border: 1px solid rgba(61,222,160,.35);
+      color: var(--led); font-weight: 800;
+    }
+    h1 { margin: 0; font-size: 1.25rem; letter-spacing: .08em; text-transform: uppercase; }
+    .muted { color: var(--muted); font-size: .86rem; }
+    main { min-height: 0; padding: 12px 14px; display: grid; grid-template-columns: 1fr; gap: 12px; }
+    .bezel, .chassis {
+      background: linear-gradient(180deg, #1a222b, #12181e);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+    }
+    .bezel { padding: 14px; display: grid; align-content: start; gap: 14px; }
+    .label { color: var(--muted); font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; }
+    .stat { margin-top: 4px; font-size: 1.5rem; font-weight: 750; }
+    .ok { color: var(--led); }
+    .bad { color: var(--danger); }
+    .meter { height: 8px; border-radius: 99px; background: #0b1014; overflow: hidden; margin-top: 8px; }
+    .meter > span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #1f8f68, var(--led)); }
+    .chassis { min-height: 0; overflow: auto; padding: 10px; display: grid; grid-template-rows: auto 1fr; gap: 8px; }
+    .filters { display: flex; gap: 8px; }
+    .filters button { flex: 1; }
+    .filters button.on { background: rgba(61,222,160,.16); border-color: rgba(61,222,160,.45); color: var(--led); }
+    .bays { display: grid; gap: 8px; align-content: start; }
+    .bay {
+      display: grid; grid-template-columns: 54px 1fr auto; gap: 10px; align-items: center;
+      min-height: 68px; padding: 8px 10px;
+      background: linear-gradient(180deg, rgba(255,255,255,.03), transparent 40%), var(--bay);
+      border: 1px solid var(--line); border-radius: 12px; cursor: pointer;
+    }
+    .bay.live { border-color: rgba(61,222,160,.28); box-shadow: inset 3px 0 0 var(--led); }
+    .bay.selected { outline: 2px solid rgba(61,222,160,.7); }
+    .bay.busy { opacity: .7; }
+    .slot { color: var(--muted); font-weight: 700; }
+    .led { width: 12px; height: 12px; border-radius: 50%; background: var(--idle); }
+    .bay.live .led { background: var(--led); box-shadow: 0 0 10px rgba(61,222,160,.8); }
+    .who { display: flex; align-items: center; gap: 10px; }
+    .name { font-weight: 700; }
+    .detail { grid-column: 1 / -1; display: none; gap: 8px; padding-top: 4px; }
+    .bay.selected .detail { display: grid; }
+    .facts { display: flex; gap: 8px; flex-wrap: wrap; }
+    .facts span { background: #0c1217; border: 1px solid var(--line); border-radius: 999px; padding: 6px 10px; color: var(--muted); font-size: .85rem; }
+    button {
+      min-height: 42px; border: 1px solid var(--line); border-radius: 11px;
+      background: #1a232c; color: var(--text); font-size: .95rem; padding: 0 12px;
+    }
+    button.primary, button.start { background: rgba(61,222,160,.14); border-color: rgba(61,222,160,.4); color: var(--led); }
+    button.danger { color: var(--danger); }
+    .actions { display: flex; gap: 6px; }
+    footer button { min-width: 150px; }
+    .sheet, .toast {
+      position: fixed; left: 50%; transform: translateX(-50%);
+      background: #151d24; border: 1px solid var(--line); border-radius: 16px;
+      box-shadow: 0 18px 50px rgba(0,0,0,.45);
+    }
+    .sheet { bottom: 78px; width: min(520px, calc(100% - 24px)); padding: 16px; display: none; }
+    .sheet.show { display: grid; gap: 12px; }
+    .sheet p { margin: 0; }
+    .toast { top: 78px; padding: 10px 14px; display: none; z-index: 5; }
+    .toast.show { display: block; }
+    .viewer {
+      position: fixed; inset: 0; background: rgba(4, 7, 9, .94);
+      display: none; grid-template-rows: auto 1fr; z-index: 8;
+    }
+    .viewer.show { display: grid; }
+    .viewer header { border-bottom: 1px solid var(--line); }
+    .viewer .stage { min-height: 0; display: grid; place-items: center; padding: 12px; }
+    .viewer img { max-width: 100%; max-height: 100%; border-radius: 12px; background: #000; }
+    .viewer .empty { color: var(--muted); text-align: center; padding: 24px; }
+    .hidden { display: none !important; }
+    #menuView {
+      grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: start;
+    }
+    .tile {
+      min-height: 148px; text-align: left; padding: 18px;
+      display: grid; align-content: space-between; gap: 10px;
+      background: linear-gradient(180deg, #1a222b, #12181e);
+      border-radius: 18px;
+    }
+    .tile strong { font-size: 1.35rem; }
+    .tile span { color: var(--muted); }
+    .tile.primary { border-color: rgba(61,222,160,.4); }
+    #hostView, #pickView { grid-column: 1 / -1; }
+    .pick { display: grid; gap: 8px; }
+    .pick button { min-height: 64px; text-align: left; font-size: 1.05rem; }
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; }
+      .bezel { grid-template-columns: 1fr 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="mark">RK</div>
+      <div>
+        <h1>Server rack</h1>
+        <div class="muted" id="clock">Chassis</div>
+      </div>
+    </div>
+    <div class="muted" id="summary">Loading…</div>
+    <button type="button" id="menuBtn" class="hidden">Menu</button>
+  </header>
+  <main>
+    <section id="menuView">
+      <button class="tile primary" type="button" data-go="machines"><strong>Machines</strong><span id="menuMachines">Start, stop, and open bays</span></button>
+      <button class="tile" type="button" data-go="viewer"><strong>VM viewer</strong><span id="menuViewer">Watch a running console</span></button>
+      <button class="tile" type="button" data-go="host"><strong>Host</strong><span id="menuHost">Power, memory, and uptime</span></button>
+      <button class="tile" type="button" data-go="proxmox"><strong>Proxmox</strong><span>Open the local Proxmox console</span></button>
+      <button class="tile" type="button" data-go="manager"><strong>Server Manager</strong><span>Open the full portal</span></button>
+      <button class="tile" type="button" data-go="refresh"><strong>Refresh</strong><span>Update rack status</span></button>
+    </section>
+    <aside class="bezel hidden" id="hostPanel">
+      <div>
+        <div class="label">Host</div>
+        <div class="stat" id="pveState">—</div>
+        <div class="muted" id="pveMeta"></div>
+      </div>
+      <div>
+        <div class="label">Memory free</div>
+        <div class="stat" id="memState">—</div>
+        <div class="muted" id="memMeta"></div>
+        <div class="meter"><span id="memBar"></span></div>
+      </div>
+      <div>
+        <div class="label">Bays lit</div>
+        <div class="stat" id="runState">—</div>
+        <div class="muted" id="runMeta"></div>
+      </div>
+    </aside>
+    <section class="chassis hidden" id="machinesPanel">
+      <div class="filters">
+        <button type="button" data-filter="all" class="on">All</button>
+        <button type="button" data-filter="running">Running</button>
+        <button type="button" data-filter="stopped">Stopped</button>
+      </div>
+      <div class="bays" id="vmList"></div>
+    </section>
+  </main>
+  <footer id="subFoot" class="hidden">
+    <button type="button" id="refreshBtn">Refresh</button>
+    <button type="button" id="menuFoot">Menu</button>
+    <button class="primary" type="button" id="openManager">Open Server Manager</button>
+  </footer>
+  <section class="chassis hidden" id="pickView" style="margin:12px 14px">
+    <div class="label">Running consoles</div>
+    <div class="pick" id="pickList"></div>
+  </section>
+  <div class="sheet" id="sheet">
+    <p id="sheetText"></p>
+    <div class="actions">
+      <button type="button" id="sheetCancel">Cancel</button>
+      <button class="primary" type="button" id="sheetGo">Confirm</button>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <div class="viewer" id="viewer">
+    <header>
+      <div>
+        <div class="name" id="viewerTitle">VM viewer</div>
+        <div class="muted" id="viewerMeta">Live console</div>
+      </div>
+      <button type="button" id="viewerClose">Close</button>
+    </header>
+    <div class="stage">
+      <img id="viewerImage" alt="VM screen" hidden />
+      <div class="empty" id="viewerEmpty">Opening screen…</div>
+    </div>
+  </div>
+  <script>
+    const state = { proxmoxUi: "https://192.168.8.162:8006/", filter: "all", selected: 0, busy: 0, viewing: 0, view: "menu", vms: [] };
+    const screens = { 103: "HDMI rack screen", 105: "this display" };
+    document.getElementById("openManager").addEventListener("click", () => { location.href = "/"; });
+    document.getElementById("refreshBtn").addEventListener("click", () => refresh(true));
+    document.getElementById("menuBtn").addEventListener("click", () => showView("menu"));
+    document.getElementById("menuFoot").addEventListener("click", () => showView("menu"));
+    document.querySelectorAll("#menuView [data-go]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const go = btn.dataset.go;
+        if (go === "proxmox") location.href = state.proxmoxUi;
+        else if (go === "manager") location.href = "/";
+        else if (go === "refresh") refresh(true);
+        else showView(go);
+      });
+    });
+    function showView(name) {
+      state.view = name;
+      document.getElementById("menuView").classList.toggle("hidden", name !== "menu");
+      document.getElementById("machinesPanel").classList.toggle("hidden", name !== "machines");
+      document.getElementById("hostPanel").classList.toggle("hidden", name !== "host");
+      document.getElementById("pickView").classList.toggle("hidden", name !== "viewer");
+      document.getElementById("subFoot").classList.toggle("hidden", name === "menu");
+      document.getElementById("menuBtn").classList.toggle("hidden", name === "menu");
+      if (name === "viewer") renderPicker();
+    }
+    function renderPicker() {
+      const root = document.getElementById("pickList");
+      root.innerHTML = "";
+      const running = state.vms.filter((vm) => vm.status === "running");
+      for (const vm of running) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = vm.vmid + "  " + vm.name + (vm.screen === false ? " · GPU screen" : "");
+        btn.addEventListener("click", () => openViewer(vm));
+        root.appendChild(btn);
+      }
+      if (!running.length) root.innerHTML = "<div class='muted'>No machines are running.</div>";
+    }
+    document.querySelectorAll(".filters button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.filter = btn.dataset.filter;
+        document.querySelectorAll(".filters button").forEach((b) => b.classList.toggle("on", b === btn));
+        renderVms();
+      });
+    });
+
+    function fmtUptime(sec) {
+      sec = Number(sec) || 0;
+      const d = Math.floor(sec / 86400);
+      const h = Math.floor((sec % 86400) / 3600);
+      if (d) return d + "d " + h + "h";
+      return h + "h " + Math.floor((sec % 3600) / 60) + "m";
+    }
+    function toast(text) {
+      const el = document.getElementById("toast");
+      el.textContent = text;
+      el.classList.add("show");
+      clearTimeout(toast.timer);
+      toast.timer = setTimeout(() => el.classList.remove("show"), 2400);
+    }
+    function ask(text) {
+      return new Promise((resolve) => {
+        const sheet = document.getElementById("sheet");
+        document.getElementById("sheetText").textContent = text;
+        sheet.classList.add("show");
+        const done = (ok) => {
+          sheet.classList.remove("show");
+          document.getElementById("sheetGo").onclick = null;
+          document.getElementById("sheetCancel").onclick = null;
+          resolve(ok);
+        };
+        document.getElementById("sheetGo").onclick = () => done(true);
+        document.getElementById("sheetCancel").onclick = () => done(false);
+      });
+    }
+    async function vmAction(vmid, action, name) {
+      const screen = screens[vmid];
+      const warning = screen && action !== "start"
+        ? name + " drives " + screen + ". " + action + " will blank that screen."
+        : action + " " + name + "?";
+      if (!(await ask(warning))) return;
+      state.busy = vmid;
+      renderVms();
+      const res = await fetch("/api/rack/vm", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({ vmid, action }),
+      });
+      const data = await res.json().catch(() => ({}));
+      state.busy = 0;
+      toast(!res.ok || !data.ok ? (data.error || "Action failed") : name + " " + action + " sent");
+      await refresh();
+    }
+    function renderVms() {
+      const root = document.getElementById("vmList");
+      root.innerHTML = "";
+      const vms = state.vms.filter((vm) => state.filter === "all" || vm.status === state.filter || (state.filter === "stopped" && vm.status !== "running"));
+      for (const vm of vms) {
+        const row = document.createElement("div");
+        const running = vm.status === "running";
+        row.className = "bay" + (running ? " live" : "") + (state.selected === vm.vmid ? " selected" : "") + (state.busy === vm.vmid ? " busy" : "");
+        row.dataset.vmid = String(vm.vmid);
+        const role = screens[vm.vmid] ? " · " + screens[vm.vmid] : "";
+        const mem = vm.mem_mb ? Math.round(vm.mem_mb / 1024 * 10) / 10 + " GB assigned" : "memory unknown";
+        const disk = vm.disk_gb ? vm.disk_gb + " GB disk" : "disk unknown";
+        row.innerHTML = "<div class='slot'>" + vm.vmid + "</div><div class='who'><span class='led'></span><div><div class='name'>" + vm.name + "</div><div class='muted'>" + (state.busy === vm.vmid ? "working…" : vm.status) + role + "</div></div></div><div></div>";
+        const detail = document.createElement("div");
+        detail.className = "detail";
+        detail.innerHTML = "<div class='facts'><span>" + mem + "</span><span>" + disk + "</span><span>bay " + vm.vmid + "</span></div>";
+        const actions = document.createElement("div");
+        actions.className = "actions";
+        const buttons = running
+          ? [["view", "View"], ["shutdown", "Shut down"], ["reboot", "Reboot"], ["stop", "Stop"]]
+          : [["start", "Start"]];
+        for (const [action, label] of buttons) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent = label;
+          btn.disabled = state.busy === vm.vmid;
+          if (action === "stop") btn.className = "danger";
+          if (action === "start") btn.className = "start";
+          btn.addEventListener("click", (ev) => {
+            ev.stopPropagation();
+            if (action === "view") openViewer(vm);
+            else vmAction(vm.vmid, action, vm.name);
+          });
+          actions.appendChild(btn);
+        }
+        detail.appendChild(actions);
+        row.appendChild(detail);
+        row.addEventListener("click", () => {
+          state.selected = state.selected === vm.vmid ? 0 : vm.vmid;
+          renderVms();
+        });
+        root.appendChild(row);
+      }
+      if (!vms.length) root.innerHTML = "<div class='muted'>No machines in this view.</div>";
+    }
+    async function refresh(manual) {
+      const res = await fetch("/api/rack/status", { credentials: "include" });
+      if (res.status === 401) { location.href = "/?next=/rack"; return; }
+      const data = await res.json();
+      state.proxmoxUi = data.proxmox_ui || state.proxmoxUi;
+      const pve = data.proxmox || {};
+      state.vms = pve.vms || [];
+      const running = state.vms.filter((vm) => vm.status === "running").length;
+      document.getElementById("pveState").textContent = pve.ok ? "Online" : "Offline";
+      document.getElementById("pveState").className = "stat " + (pve.ok ? "ok" : "bad");
+      document.getElementById("pveMeta").textContent = pve.ok
+        ? (pve.host || "pve") + " · up " + fmtUptime(pve.uptime_sec)
+        : (pve.error || "unreachable");
+      const free = pve.mem_avail_mb || 0;
+      const total = pve.mem_total_mb || 0;
+      const usedPct = total ? Math.max(0, Math.min(100, Math.round((1 - free / total) * 100))) : 0;
+      document.getElementById("memState").textContent = pve.ok ? Math.round(free / 1024 * 10) / 10 + " GB" : "—";
+      document.getElementById("memMeta").textContent = pve.ok && total ? usedPct + "% in use" : "";
+      document.getElementById("memBar").style.width = pve.ok ? usedPct + "%" : "0%";
+      document.getElementById("runState").textContent = pve.ok ? String(running) : "—";
+      document.getElementById("runMeta").textContent = pve.ok ? "of " + state.vms.length + " machines" : "";
+      document.getElementById("summary").textContent = pve.ok ? running + " bays running" : "Rack offline";
+      document.getElementById("menuMachines").textContent = state.vms.length + " machines · " + running + " running";
+      document.getElementById("menuViewer").textContent = running ? running + " consoles available" : "No consoles running";
+      document.getElementById("menuHost").textContent = pve.ok
+        ? (pve.host || "pve") + " · " + Math.round(free / 1024 * 10) / 10 + " GB free"
+        : "Host unreachable";
+      renderVms();
+      if (state.view === "viewer") renderPicker();
+      document.getElementById("clock").textContent = new Date().toLocaleString();
+      if (manual) toast("Rack refreshed");
+    }
+    function closeViewer() {
+      state.viewing = 0;
+      clearInterval(openViewer.timer);
+      document.getElementById("viewer").classList.remove("show");
+    }
+    function loadViewerFrame() {
+      if (!state.viewing) return;
+      const img = document.getElementById("viewerImage");
+      const empty = document.getElementById("viewerEmpty");
+      const next = new Image();
+      next.onload = () => {
+        img.src = next.src;
+        img.hidden = false;
+        empty.hidden = true;
+      };
+      next.onerror = async () => {
+        img.hidden = true;
+        empty.hidden = false;
+        try {
+          const res = await fetch("/api/rack/screen?vmid=" + state.viewing, { credentials: "include" });
+          const data = await res.json().catch(() => ({}));
+          empty.textContent = data.error || "Screen unavailable";
+        } catch (_) {
+          empty.textContent = "Screen unavailable";
+        }
+      };
+      next.src = "/api/rack/screen?vmid=" + state.viewing + "&t=" + Date.now();
+    }
+    function openViewer(vm) {
+      state.viewing = vm.vmid;
+      document.getElementById("viewerTitle").textContent = vm.name;
+      document.getElementById("viewerMeta").textContent = vm.screen === false
+        ? "This machine uses the rack GPU, so its screen is on its own display."
+        : "Live console";
+      document.getElementById("viewerImage").hidden = true;
+      document.getElementById("viewerEmpty").hidden = false;
+      document.getElementById("viewerEmpty").textContent = vm.screen === false
+        ? "No virtual screen on this machine."
+        : "Opening screen…";
+      document.getElementById("viewer").classList.add("show");
+      clearInterval(openViewer.timer);
+      if (vm.screen === false) return;
+      loadViewerFrame();
+      openViewer.timer = setInterval(loadViewerFrame, 2000);
+    }
+    document.getElementById("viewerClose").addEventListener("click", closeViewer);
+    showView("menu");
+    refresh();
+    setInterval(() => refresh(false), 8000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+[Unit]
+Description=Recover the iPhone USB SSH tunnel when usbmuxd is stuck
+After=usbmuxd.service iphone-ssh-tunnel.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/iphone-usb-mux-watch.sh

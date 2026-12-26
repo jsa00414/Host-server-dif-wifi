@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.proxmox.squid</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/var/jb/usr/local/squid/sbin/squid</string>
+    <string>-N</string>
+    <string>-f</string>
+    <string>/var/jb/etc/squid/squid.conf</string>
+  </array>
+  <key>UserName</key><string>mobile</string>
+  <key>WorkingDirectory</key><string>/var/jb/var/squid</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardErrorPath</key><string>/var/jb/var/squid/launchd.err</string>
+  <key>StandardOutPath</key><string>/var/jb/var/squid/launchd.out</string>
+</dict>
+</plist>
