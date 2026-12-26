@@ -39,7 +39,7 @@
     }
     h1 { margin: 0; font-size: 1.25rem; letter-spacing: .08em; text-transform: uppercase; }
     .muted { color: var(--muted); font-size: .86rem; }
-    main { min-height: 0; padding: 12px 14px; display: grid; grid-template-columns: 220px 1fr; gap: 12px; }
+    main { min-height: 0; padding: 12px 14px; display: grid; grid-template-columns: 1fr; gap: 12px; }
     .bezel, .chassis {
       background: linear-gradient(180deg, #1a222b, #12181e);
       border: 1px solid var(--line);
@@ -102,6 +102,22 @@
     .viewer .stage { min-height: 0; display: grid; place-items: center; padding: 12px; }
     .viewer img { max-width: 100%; max-height: 100%; border-radius: 12px; background: #000; }
     .viewer .empty { color: var(--muted); text-align: center; padding: 24px; }
+    .hidden { display: none !important; }
+    #menuView {
+      grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-content: start;
+    }
+    .tile {
+      min-height: 148px; text-align: left; padding: 18px;
+      display: grid; align-content: space-between; gap: 10px;
+      background: linear-gradient(180deg, #1a222b, #12181e);
+      border-radius: 18px;
+    }
+    .tile strong { font-size: 1.35rem; }
+    .tile span { color: var(--muted); }
+    .tile.primary { border-color: rgba(61,222,160,.4); }
+    #hostView, #pickView { grid-column: 1 / -1; }
+    .pick { display: grid; gap: 8px; }
+    .pick button { min-height: 64px; text-align: left; font-size: 1.05rem; }
     @media (max-width: 900px) {
       main { grid-template-columns: 1fr; }
       .bezel { grid-template-columns: 1fr 1fr; }
@@ -118,9 +134,18 @@
       </div>
     </div>
     <div class="muted" id="summary">Loading…</div>
+    <button type="button" id="menuBtn" class="hidden">Menu</button>
   </header>
   <main>
-    <aside class="bezel">
+    <section id="menuView">
+      <button class="tile primary" type="button" data-go="machines"><strong>Machines</strong><span id="menuMachines">Start, stop, and open bays</span></button>
+      <button class="tile" type="button" data-go="viewer"><strong>VM viewer</strong><span id="menuViewer">Watch a running console</span></button>
+      <button class="tile" type="button" data-go="host"><strong>Host</strong><span id="menuHost">Power, memory, and uptime</span></button>
+      <button class="tile" type="button" data-go="proxmox"><strong>Proxmox</strong><span>Open the local Proxmox console</span></button>
+      <button class="tile" type="button" data-go="manager"><strong>Server Manager</strong><span>Open the full portal</span></button>
+      <button class="tile" type="button" data-go="refresh"><strong>Refresh</strong><span>Update rack status</span></button>
+    </section>
+    <aside class="bezel hidden" id="hostPanel">
       <div>
         <div class="label">Host</div>
         <div class="stat" id="pveState">—</div>
@@ -138,7 +163,7 @@
         <div class="muted" id="runMeta"></div>
       </div>
     </aside>
-    <section class="chassis">
+    <section class="chassis hidden" id="machinesPanel">
       <div class="filters">
         <button type="button" data-filter="all" class="on">All</button>
         <button type="button" data-filter="running">Running</button>
@@ -147,11 +172,15 @@
       <div class="bays" id="vmList"></div>
     </section>
   </main>
-  <footer>
+  <footer id="subFoot" class="hidden">
     <button type="button" id="refreshBtn">Refresh</button>
-    <button type="button" id="openPve">Open Proxmox</button>
+    <button type="button" id="menuFoot">Menu</button>
     <button class="primary" type="button" id="openManager">Open Server Manager</button>
   </footer>
+  <section class="chassis hidden" id="pickView" style="margin:12px 14px">
+    <div class="label">Running consoles</div>
+    <div class="pick" id="pickList"></div>
+  </section>
   <div class="sheet" id="sheet">
     <p id="sheetText"></p>
     <div class="actions">
@@ -174,11 +203,44 @@
     </div>
   </div>
   <script>
-    const state = { proxmoxUi: "https://192.168.8.162:8006/", filter: "all", selected: 0, busy: 0, viewing: 0, vms: [] };
+    const state = { proxmoxUi: "https://192.168.8.162:8006/", filter: "all", selected: 0, busy: 0, viewing: 0, view: "menu", vms: [] };
     const screens = { 103: "HDMI rack screen", 105: "this display" };
-    document.getElementById("openPve").addEventListener("click", () => { location.href = state.proxmoxUi; });
     document.getElementById("openManager").addEventListener("click", () => { location.href = "/"; });
     document.getElementById("refreshBtn").addEventListener("click", () => refresh(true));
+    document.getElementById("menuBtn").addEventListener("click", () => showView("menu"));
+    document.getElementById("menuFoot").addEventListener("click", () => showView("menu"));
+    document.querySelectorAll("#menuView [data-go]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const go = btn.dataset.go;
+        if (go === "proxmox") location.href = state.proxmoxUi;
+        else if (go === "manager") location.href = "/";
+        else if (go === "refresh") refresh(true);
+        else showView(go);
+      });
+    });
+    function showView(name) {
+      state.view = name;
+      document.getElementById("menuView").classList.toggle("hidden", name !== "menu");
+      document.getElementById("machinesPanel").classList.toggle("hidden", name !== "machines");
+      document.getElementById("hostPanel").classList.toggle("hidden", name !== "host");
+      document.getElementById("pickView").classList.toggle("hidden", name !== "viewer");
+      document.getElementById("subFoot").classList.toggle("hidden", name === "menu");
+      document.getElementById("menuBtn").classList.toggle("hidden", name === "menu");
+      if (name === "viewer") renderPicker();
+    }
+    function renderPicker() {
+      const root = document.getElementById("pickList");
+      root.innerHTML = "";
+      const running = state.vms.filter((vm) => vm.status === "running");
+      for (const vm of running) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = vm.vmid + "  " + vm.name + (vm.screen === false ? " · GPU screen" : "");
+        btn.addEventListener("click", () => openViewer(vm));
+        root.appendChild(btn);
+      }
+      if (!running.length) root.innerHTML = "<div class='muted'>No machines are running.</div>";
+    }
     document.querySelectorAll(".filters button").forEach((btn) => {
       btn.addEventListener("click", () => {
         state.filter = btn.dataset.filter;
@@ -302,7 +364,13 @@
       document.getElementById("runState").textContent = pve.ok ? String(running) : "—";
       document.getElementById("runMeta").textContent = pve.ok ? "of " + state.vms.length + " machines" : "";
       document.getElementById("summary").textContent = pve.ok ? running + " bays running" : "Rack offline";
+      document.getElementById("menuMachines").textContent = state.vms.length + " machines · " + running + " running";
+      document.getElementById("menuViewer").textContent = running ? running + " consoles available" : "No consoles running";
+      document.getElementById("menuHost").textContent = pve.ok
+        ? (pve.host || "pve") + " · " + Math.round(free / 1024 * 10) / 10 + " GB free"
+        : "Host unreachable";
       renderVms();
+      if (state.view === "viewer") renderPicker();
       document.getElementById("clock").textContent = new Date().toLocaleString();
       if (manual) toast("Rack refreshed");
     }
@@ -352,6 +420,7 @@
       openViewer.timer = setInterval(loadViewerFrame, 2000);
     }
     document.getElementById("viewerClose").addEventListener("click", closeViewer);
+    showView("menu");
     refresh();
     setInterval(() => refresh(false), 8000);
   </script>
