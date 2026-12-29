@@ -418,7 +418,7 @@
         btn.addEventListener("click", () => openViewer(vm));
         root.appendChild(btn);
       }
-      if (!running.length) root.innerHTML = "<div class='muted'>No machines are running.</div>";
+      if (!running.length) root.innerHTML = "<div class='muted'>" + (state.loaded ? "No machines are running." : "Loading consoles…") + "</div>";
     }
     document.querySelectorAll(".filters button").forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -555,6 +555,7 @@
       state.proxmoxUi = data.proxmox_ui || state.proxmoxUi;
       const pve = data.proxmox || {};
       state.vms = pve.vms || [];
+      state.loaded = true;
       const running = state.vms.filter((vm) => vm.status === "running").length;
       $("pveState").textContent = pve.ok ? "Online" : "Offline";
       $("pveState").className = "stat " + (pve.ok ? "ok" : "bad");
