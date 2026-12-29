@@ -8,7 +8,6 @@
     ["Home", "/rack"],
     ["Machines", "/rack?view=machines"],
     ["Viewer", "/rack?view=viewer"],
-    ["Tablet", "/rack?view=tablet"],
     ["Proxmox", "/rack?view=proxmox"],
     ["Manager", "/"],
   ];
@@ -35,7 +34,7 @@
   back.textContent = "‹ Back";
   back.addEventListener("click", () => {
     if (history.length > 1) history.back();
-    else location.href = portal + "/rack?view=tablet";
+    else location.href = portal + "/rack";
   });
   dock.appendChild(back);
   for (const [label, path] of links) {
