@@ -22,6 +22,16 @@
         transition: transform .22s ease, opacity .22s ease;
       }
       .rack-dock.open { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+      .rack-dock > a, .rack-dock > button {
+        flex: 1; max-width: 170px; min-width: 0; min-height: 0; margin: 0; padding: 0; border: 0; border-radius: 16px;
+        box-sizing: border-box; background: transparent; color: #93a69d; text-decoration: none; cursor: pointer;
+        font: 400 13.6px/normal "Segoe UI", system-ui, sans-serif; touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent; user-select: none;
+        display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+      }
+      .rack-dock > a:active, .rack-dock > button:active { filter: brightness(1.25); }
+      .rack-dock svg { width: 26px; height: 26px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+      .rack-dock > .on { background: rgba(61,222,160,.14); color: #3ddea0; }
       .rack-dock-edge {
         position: fixed; left: 0; right: 0; bottom: 0; height: 28px; z-index: 2147483000; cursor: pointer;
         touch-action: none; background: transparent;
@@ -96,8 +106,65 @@
     window.addEventListener("blur", hide);
   }
 
+  const rect = (x, y, w, h) => ["rect", { x, y, width: w, height: h, rx: 1.5 }];
+  const path = (d) => ["path", { d }];
+  const items = [
+    ["tablet", "Home", "/rack", [path("M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z")]],
+    ["machines", "Machines", "/rack?view=machines", [rect(3, 4, 18, 6), rect(3, 14, 18, 6)]],
+    ["viewer", "Viewer", "/rack?view=viewer", [rect(3, 4, 18, 12), path("M8 20h8M12 16v4")]],
+    ["proxmox", "Proxmox", "/rack?view=proxmox", [path("M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5")]],
+    ["manager", "Manager", "/", [rect(3, 3, 7, 7), rect(14, 3, 7, 7), rect(3, 14, 7, 7), rect(14, 14, 7, 7)]],
+  ];
+
+  // Build the same dock on pages outside the rack console.
+  function build(active, base) {
+    if (document.querySelector("rack-kiosk-dock")) return;
+    const host = document.createElement("rack-kiosk-dock");
+    const root = host.attachShadow({ mode: "open" });
+    const reset = new CSSStyleSheet();
+    reset.replaceSync(":host { all: initial; }");
+    root.adoptedStyleSheets = [reset];
+
+    const dock = document.createElement("nav");
+    dock.setAttribute("aria-label", "Rack navigation");
+    const svgNs = "http://www.w3.org/2000/svg";
+    for (const [key, label, href, shapes] of items) {
+      const link = document.createElement("a");
+      link.href = base + href;
+      if (key === active) link.className = "on";
+      const svg = document.createElementNS(svgNs, "svg");
+      svg.setAttribute("viewBox", "0 0 24 24");
+      for (const [tag, attrs] of shapes) {
+        const shape = document.createElementNS(svgNs, tag);
+        for (const [name, value] of Object.entries(attrs)) shape.setAttribute(name, value);
+        svg.appendChild(shape);
+      }
+      link.append(svg, label);
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        dock.classList.remove("open");
+        location.href = link.href;
+      });
+      dock.appendChild(link);
+    }
+    root.appendChild(dock);
+
+    const attach = () => { if (!host.isConnected) document.documentElement.appendChild(host); };
+    attach();
+    setInterval(attach, 2000);
+    mount(dock);
+  }
+
   window.rackDock = mount;
+  window.rackDockBuild = build;
   if (window.rackDockManual) return;
-  const existing = document.getElementById("nav") || document.getElementById("rackNav");
-  if (existing) mount(existing);
+  const nav = document.getElementById("nav");
+  const placeholder = document.getElementById("rackNav");
+  if (placeholder) {
+    placeholder.remove();
+    build(placeholder.dataset.active || "tablet", placeholder.dataset.base || "");
+  } else if (nav) {
+    mount(nav);
+  }
 })();
