@@ -170,11 +170,16 @@ while ! curl -4 -fsS --max-time 5 -o /dev/null https://portal.vpstruelord.com/ra
 done
 # The device token pairs this kiosk with the portal's rack sign-in.
 device="$(cat /home/rack/.config/rack-device 2>/dev/null || true)"
-chromium --kiosk --start-fullscreen --window-position=0,0 --window-size="$size" \
-  --noerrdialogs --disable-session-crashed-bubble \
-  --force-renderer-accessibility --touch-events=enabled \
-  --check-for-update-interval=31536000 \
-  "https://portal.vpstruelord.com/rack${device:+#device=$device}" &
+# Restart the kiosk if the browser exits, and keep the panel awake.
+while true; do
+  xset s off -dpms s noblank
+  chromium --kiosk --start-fullscreen --window-position=0,0 --window-size="$size" \
+    --noerrdialogs --disable-session-crashed-bubble \
+    --force-renderer-accessibility --touch-events=enabled \
+    --check-for-update-interval=31536000 \
+    "https://portal.vpstruelord.com/rack${device:+#device=$device}"
+  sleep 3
+done &
 EOF
 chmod 755 /home/rack/.config/openbox/autostart
 chown -R rack:rack /home/rack/.config
@@ -282,6 +287,7 @@ systemctl daemon-reload
 systemctl disable rack-display-hotplug.service >/dev/null 2>&1 || true
 systemctl enable qemu-guest-agent
 systemctl set-default graphical.target
+systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
 udevadm control --reload || true
 
 echo "rack display guest prepared"
