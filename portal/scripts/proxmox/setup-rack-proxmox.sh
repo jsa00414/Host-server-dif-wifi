@@ -20,6 +20,9 @@ if [[ -n "$CA_SRC" ]]; then
   install -m 644 "$CA_SRC" "$DIR/pve-root-ca.pem"
 fi
 [[ -f "$DIR/pve-root-ca.pem" ]] || { echo "missing Proxmox CA certificate" >&2; exit 1; }
+DOCK_JS="${RACK_DOCK_JS:-$(cd "$(dirname "$0")" && pwd)/../../static/rack-dock.js}"
+[[ -f "$DOCK_JS" ]] || { echo "missing $DOCK_JS" >&2; exit 1; }
+install -m 644 "$DOCK_JS" "$DIR/rack-dock.js"
 
 apt-get install -y --no-install-recommends nginx libnss3-tools openssl
 
@@ -103,6 +106,10 @@ server {
   access_log off;
   client_max_body_size 0;
 
+  location = /__rack/dock.js {
+    alias $DIR/rack-dock.js;
+    default_type application/javascript;
+  }
   location = /__rack/login {
     proxy_pass http://127.0.0.1:8444;
   }
@@ -119,7 +126,7 @@ server {
     proxy_set_header Accept-Encoding "";
     proxy_buffering off;
     proxy_read_timeout 3600s;
-    sub_filter '</body>' '<nav id="rackNav" style="position:fixed;left:0;right:0;bottom:0;height:60px;z-index:2147483000;display:flex;justify-content:center;gap:6px;padding:6px 16px;box-sizing:border-box;background:#0a0e12;border-top:1px solid rgba(196,214,206,.15)"><a href="https://portal.vpstruelord.com/rack" style="flex:1;max-width:170px;display:flex;align-items:center;justify-content:center;border-radius:14px;text-decoration:none;font:600 16px system-ui,sans-serif;color:#93a69d;">Home</a><a href="https://portal.vpstruelord.com/rack?view=machines" style="flex:1;max-width:170px;display:flex;align-items:center;justify-content:center;border-radius:14px;text-decoration:none;font:600 16px system-ui,sans-serif;color:#93a69d;">Machines</a><a href="https://portal.vpstruelord.com/rack?view=viewer" style="flex:1;max-width:170px;display:flex;align-items:center;justify-content:center;border-radius:14px;text-decoration:none;font:600 16px system-ui,sans-serif;color:#93a69d;">Viewer</a><a href="https://portal.vpstruelord.com/rack?view=tablet" style="flex:1;max-width:170px;display:flex;align-items:center;justify-content:center;border-radius:14px;text-decoration:none;font:600 16px system-ui,sans-serif;color:#93a69d;">Tablet</a><a href="https://portal.vpstruelord.com/rack?view=proxmox" style="flex:1;max-width:170px;display:flex;align-items:center;justify-content:center;border-radius:14px;text-decoration:none;font:600 16px system-ui,sans-serif;color:#3ddea0;background:rgba(61,222,160,.14);">Proxmox</a><a href="https://portal.vpstruelord.com/" style="flex:1;max-width:170px;display:flex;align-items:center;justify-content:center;border-radius:14px;text-decoration:none;font:600 16px system-ui,sans-serif;color:#93a69d;">Manager</a></nav><style>body{height:calc(100% - 60px)!important}</style></body>';
+    sub_filter '</body>' '<nav id="rackNav" style="position:fixed;left:0;right:0;bottom:0;height:60px;z-index:2147483000;display:flex;justify-content:center;gap:6px;padding:6px 16px;box-sizing:border-box;background:#0a0e12;border-top:1px solid rgba(196,214,206,.15)"><a href="https://portal.vpstruelord.com/rack" style="flex:1;max-width:170px;display:flex;align-items:center;justify-content:center;border-radius:14px;text-decoration:none;font:600 16px system-ui,sans-serif;color:#93a69d;">Home</a><a href="https://portal.vpstruelord.com/rack?view=machines" style="flex:1;max-width:170px;display:flex;align-items:center;justify-content:center;border-radius:14px;text-decoration:none;font:600 16px system-ui,sans-serif;color:#93a69d;">Machines</a><a href="https://portal.vpstruelord.com/rack?view=viewer" style="flex:1;max-width:170px;display:flex;align-items:center;justify-content:center;border-radius:14px;text-decoration:none;font:600 16px system-ui,sans-serif;color:#93a69d;">Viewer</a><a href="https://portal.vpstruelord.com/rack?view=tablet" style="flex:1;max-width:170px;display:flex;align-items:center;justify-content:center;border-radius:14px;text-decoration:none;font:600 16px system-ui,sans-serif;color:#93a69d;">Tablet</a><a href="https://portal.vpstruelord.com/rack?view=proxmox" style="flex:1;max-width:170px;display:flex;align-items:center;justify-content:center;border-radius:14px;text-decoration:none;font:600 16px system-ui,sans-serif;color:#3ddea0;background:rgba(61,222,160,.14);">Proxmox</a><a href="https://portal.vpstruelord.com/" style="flex:1;max-width:170px;display:flex;align-items:center;justify-content:center;border-radius:14px;text-decoration:none;font:600 16px system-ui,sans-serif;color:#93a69d;">Manager</a></nav><script src="/__rack/dock.js"></script></body>';
     sub_filter_once on;
   }
 }

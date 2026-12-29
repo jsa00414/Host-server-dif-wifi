@@ -48,7 +48,7 @@
     }
     .pill i { width: 10px; height: 10px; border-radius: 50%; background: var(--led); box-shadow: 0 0 8px rgba(61,222,160,.8); }
     .pill.off i { background: var(--danger); box-shadow: none; }
-    main { flex: 1; min-height: 0; padding: 14px 20px; display: flex; }
+    main { flex: 1; min-height: 0; padding: 14px 20px 30px; display: flex; }
     main > section { flex: 1; min-width: 0; min-height: 0; }
     button {
       min-height: 48px; border: 1px solid var(--line); border-radius: 13px;
@@ -133,7 +133,7 @@
     .sheet p { margin: 0; font-size: 1.25rem; line-height: 1.4; }
     .sheet .actions { margin: 0; }
     .toast {
-      position: fixed; left: 50%; bottom: 92px; transform: translateX(-50%); z-index: 9;
+      position: fixed; left: 50%; top: 86px; transform: translateX(-50%); z-index: 9;
       padding: 14px 22px; display: none; background: #151d24; border: 1px solid var(--line); border-radius: 14px; font-size: 1.05rem;
     }
     .toast.show { display: block; }
@@ -144,11 +144,6 @@
     .viewer .empty { color: var(--muted); text-align: center; padding: 24px; font-size: 1.15rem; }
 
 
-    #nav {
-      flex: none; display: flex; justify-content: center; gap: 6px;
-      height: 76px; padding: 8px 16px; border-top: 1px solid var(--line);
-      background: rgba(10, 14, 18, .92);
-    }
     #nav button {
       flex: 1; max-width: 170px; min-height: 0; padding: 0; border: 0; border-radius: 16px;
       background: transparent; color: var(--muted); font-size: .85rem;
@@ -325,7 +320,7 @@
     const titles = { menu: "Server rack", machines: "Machines", host: "Host", viewer: "VM viewer", tablet: "Tablet mode", browser: "Tablet mode" };
     const apps = [
       { name: "Search", mark: "G", color: "#3b6fe0", url: "https://www.google.com/webhp?igu=1" },
-      { name: "Maps", mark: "⌖", color: "#2e8b57", url: "https://www.openstreetmap.org/export/embed.html?bbox=-80.5,38.5,-69.5,44.5&layer=mapnik" },
+      { name: "Maps", mark: "M", color: "#2e8b57", url: "https://www.openstreetmap.org/export/embed.html?bbox=-80.5,38.5,-69.5,44.5&layer=mapnik" },
       { name: "Weather", mark: "☁", color: "#d08a1e", url: "https://embed.windy.com/embed.html?type=map&location=coordinates&metricTemp=°F&metricWind=mph&zoom=5&overlay=wind&product=ecmwf&level=surface&lat=40.7&lon=-74" },
       { name: "Wikipedia", mark: "W", color: "#4a4f57", url: "https://en.wikipedia.org/" },
       { name: "Plex", mark: "▶", color: "#c98a00", url: "https://plex.vpstruelord.com/" },
@@ -654,5 +649,6 @@
     refresh();
     setInterval(() => refresh(false), 8000);
   </script>
+<script src="/static/rack-dock.js"></script>
 </body>
 </html>

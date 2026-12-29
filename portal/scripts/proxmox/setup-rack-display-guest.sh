@@ -176,6 +176,7 @@ while true; do
   chromium --kiosk --start-fullscreen --window-position=0,0 --window-size="$size" \
     --noerrdialogs --disable-session-crashed-bubble \
     --force-renderer-accessibility --touch-events=enabled \
+    --enable-unsafe-swiftshader \
     --check-for-update-interval=31536000 \
     "https://portal.vpstruelord.com/rack${device:+#device=$device}"
   sleep 3
