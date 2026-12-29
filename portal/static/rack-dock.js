@@ -9,8 +9,8 @@
     if (!dock || dock.dataset.dockReady) return;
     dock.dataset.dockReady = "1";
 
-    const style = document.createElement("style");
-    style.textContent = `
+    const root = dock.getRootNode();
+    const css = `
       .rack-dock {
         position: fixed !important; left: 50% !important; right: auto !important; bottom: 12px !important;
         z-index: 2147483001 !important; display: flex !important; justify-content: center; gap: 4px;
@@ -32,7 +32,17 @@
       }
       .rack-dock.open + .rack-dock-edge { display: none; }
     `;
-    document.head.appendChild(style);
+    if (root instanceof ShadowRoot) {
+      // Constructed sheets still apply on pages with a strict style policy.
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(css);
+      root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
+    } else {
+      const style = document.createElement("style");
+      style.textContent = css;
+      document.head.appendChild(style);
+    }
+    const inside = (e) => e.composedPath().includes(dock);
 
     dock.classList.add("rack-dock");
     const edge = document.createElement("div");
@@ -54,7 +64,7 @@
     }
     function tap(e) {
       if (dock.classList.contains("open")) {
-        if (dock.contains(e.target)) show();
+        if (inside(e)) show();
         else hide();
         return;
       }
@@ -74,7 +84,7 @@
     document.addEventListener("pointerdown", tap, true);
     // Keep the revealing taps from also pressing whatever is underneath.
     document.addEventListener("click", (e) => {
-      if (e.target === edge || (Date.now() < swallowUntil && !dock.contains(e.target))) {
+      if (e.composedPath().includes(edge) || (Date.now() < swallowUntil && !inside(e))) {
         e.preventDefault();
         e.stopPropagation();
       }
@@ -87,6 +97,7 @@
   }
 
   window.rackDock = mount;
+  if (window.rackDockManual) return;
   const existing = document.getElementById("nav") || document.getElementById("rackNav");
   if (existing) mount(existing);
 })();

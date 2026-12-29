@@ -322,8 +322,8 @@
       { name: "Search", mark: "G", color: "#3b6fe0", url: "https://www.google.com/webhp?igu=1" },
       { name: "Maps", mark: "M", color: "#2e8b57", url: "https://www.openstreetmap.org/export/embed.html?bbox=-80.5,38.5,-69.5,44.5&layer=mapnik" },
       { name: "Weather", mark: "☁", color: "#d08a1e", url: "https://embed.windy.com/embed.html?type=map&location=coordinates&metricTemp=°F&metricWind=mph&zoom=5&overlay=wind&product=ecmwf&level=surface&lat=40.7&lon=-74" },
-      { name: "Wikipedia", mark: "W", color: "#4a4f57", url: "https://en.wikipedia.org/" },
-      { name: "Plex", mark: "▶", color: "#c98a00", url: "https://plex.vpstruelord.com/" },
+      { name: "Wikipedia", mark: "W", color: "#4a4f57", url: "https://en.wikipedia.org/", page: true },
+      { name: "Plex", mark: "▶", color: "#c98a00", url: "https://plex.vpstruelord.com/web/index.html", go: "plex" },
       { name: "Privet Books", mark: "PB", color: "#8a5a2b", url: "https://privetbooks.com/" },
       { name: "Interchat", mark: "IC", color: "#7a4bd6", url: "https://interchat.vpstruelord.com/" },
       { name: "Proxmox", mark: "PX", color: "#e57000", go: "proxmox" },
@@ -356,6 +356,11 @@
       btn.querySelector("span").textContent = app.name;
       btn.addEventListener("click", () => {
         if (!app.url) { navigate(app.go); return; }
+        if (document.documentElement.dataset.rackKiosk) {
+          // These sites cannot run inside a frame; the kiosk dock brings you back.
+          if (app.go === "plex") { openPlex(app.url); return; }
+          if (app.page) { location.href = app.url; return; }
+        }
         $("browserFrame").src = app.url;
         titles.browser = app.name;
         showView("browser");
@@ -398,6 +403,25 @@
         form.submit();
       } catch (ex) {
         toast(ex.message || "Could not open Proxmox");
+      }
+    }
+    async function openPlex(url) {
+      let device = "";
+      try { device = localStorage.getItem("rackDevice") || ""; } catch (_) {}
+      toast("Opening Plex…");
+      try {
+        const res = await fetch("/api/rack/plex", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ device }),
+        });
+        if (res.status === 401) { location.href = "/?next=/rack"; return; }
+        const data = await res.json().catch(() => ({}));
+        // The kiosk extension moves this sign-in into Plex before the page loads.
+        location.href = res.ok && data.token ? url + "#rackplex=" + data.token : url;
+      } catch (_) {
+        location.href = url;
       }
     }
     function showView(name) {

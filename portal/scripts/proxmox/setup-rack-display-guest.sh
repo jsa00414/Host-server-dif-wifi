@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Prepare the rack display VM to open the portal console.
-# Run inside the VM as a sudo user, with ms912x-6.1.patch next to this script.
+# Run inside the VM as a sudo user, with ms912x-6.1.patch and
+# rack-kiosk-extension next to this script. Set RACK_DOCK_JS to rack-dock.js
+# when running outside the repository.
 set -euo pipefail
 
 export DEBIAN_FRONTEND=noninteractive
@@ -120,6 +122,14 @@ elif [[ -n "$cloud_kernels" ]]; then
   apt-get purge -y $cloud_kernels
   update-grub
 fi
+
+# Debian's Chromium loads every extension in this folder.
+here="$(cd "$(dirname "$0")" && pwd)"
+ext_src="$here/rack-kiosk-extension"
+dock_js="${RACK_DOCK_JS:-$here/../../static/rack-dock.js}"
+[[ -d "$ext_src" && -f "$dock_js" ]] || { echo "missing rack-kiosk-extension or rack-dock.js" >&2; exit 1; }
+install -d -m 755 /usr/share/chromium/extensions/rack-kiosk
+install -m 644 "$ext_src"/* "$dock_js" /usr/share/chromium/extensions/rack-kiosk/
 
 install -d -o rack -g rack /home/rack/.config/openbox
 cat >/home/rack/.config/openbox/autostart <<'EOF'

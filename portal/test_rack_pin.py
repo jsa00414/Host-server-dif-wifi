@@ -56,6 +56,17 @@ class TestRackPin(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Too many wrong codes"):
             self.call("login", code="111111")
 
+    def test_plex_token_only_for_paired_device(self) -> None:
+        done = mock.Mock(returncode=0, stdout="abcdefghij0123456789\n")
+        with mock.patch.object(server, "proxmox_ssh", return_value=done) as ssh:
+            with self.assertRaises(PermissionError):
+                server.rack_plex_token("other")
+            ssh.assert_not_called()
+            self.assertEqual(server.rack_plex_token("kiosk"), "abcdefghij0123456789")
+            done.stdout = "\n"
+            with self.assertRaises(RuntimeError):
+                server.rack_plex_token("kiosk")
+
 
 if __name__ == "__main__":
     unittest.main()

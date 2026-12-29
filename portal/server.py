@@ -14552,6 +14552,24 @@ def rack_proxmox_ticket(device: str) -> str:
     return ticket
 
 
+def rack_plex_token(device: str) -> str:
+    """Return the Plex account sign-in for the paired rack kiosk."""
+    portal_lockdown_assert()
+    _rack_pin_device(device)
+    if not re.fullmatch(r"[0-9]+", PLEX_CTID):
+        raise ValueError("bad Plex container id")
+    reader = (
+        "import xml.etree.ElementTree as ET; "
+        "print(ET.parse('/var/lib/plexmediaserver/Library/Application Support/"
+        "Plex Media Server/Preferences.xml').getroot().attrib.get('PlexOnlineToken', ''))"
+    )
+    proc = proxmox_ssh(f"pct exec {PLEX_CTID} -- python3 -c {shlex.quote(reader)}", timeout=15)
+    token = (proc.stdout or "").strip()
+    if proc.returncode != 0 or not re.fullmatch(r"[A-Za-z0-9_-]{10,128}", token):
+        raise RuntimeError("could not sign in to Plex")
+    return token
+
+
 def _verify_any_enroll_totp(code: str, *, purpose: str) -> bool:
     """Accept any enrolled TOTP once for a single purpose (login ≠ Settings unlock)."""
     purpose_n = str(purpose or "").strip().lower()
@@ -25193,6 +25211,20 @@ document.getElementById('f').onsubmit = async (e) => {
                     payload = {}
                 ticket = rack_proxmox_ticket(str(payload.get("device") or ""))
                 self._json(200, {"ok": True, "ticket": ticket})
+            except PermissionError as exc:
+                self._json(403, {"ok": False, "error": str(exc)})
+            except Exception as exc:
+                self._json(502, {"ok": False, "error": str(exc)[:240]})
+            return
+        if path == "/api/rack/plex":
+            if not self._require_auth(api=True):
+                return
+            try:
+                payload = self._read_json()
+                if not isinstance(payload, dict):
+                    payload = {}
+                token = rack_plex_token(str(payload.get("device") or ""))
+                self._json(200, {"ok": True, "token": token})
             except PermissionError as exc:
                 self._json(403, {"ok": False, "error": str(exc)})
             except Exception as exc:

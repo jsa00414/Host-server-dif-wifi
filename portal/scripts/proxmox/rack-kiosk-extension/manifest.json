@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Rack kiosk",
+  "version": "1.0",
+  "description": "Keeps the rack dock on every page and signs the kiosk in to Plex.",
+  "content_scripts": [
+    {
+      "matches": ["https://portal.vpstruelord.com/*"],
+      "js": ["portal.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://plex.vpstruelord.com/web/*"],
+      "js": ["plex.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "exclude_matches": ["https://portal.vpstruelord.com/*", "https://127.0.0.1/*"],
+      "js": ["manual.js", "rack-dock.js", "kiosk.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
