@@ -103,7 +103,8 @@ apt-get install -y --no-install-recommends \
   dkms build-essential linux-headers-amd64 git \
   linux-image-amd64 \
   x11-xserver-utils x11-utils \
-  usbutils
+  usbutils \
+  xinput unclutter-xfixes onboard at-spi2-core dbus-x11 libglib2.0-bin
 
 # The cloud kernel has no USB or DRM support, so boot the full kernel.
 kernel="$(find /boot -maxdepth 1 -name 'vmlinuz-*-amd64' ! -name '*-cloud-*' -printf '%f\n' | sed 's/^vmlinuz-//' | sort -V | tail -1)"
@@ -125,12 +126,51 @@ cat >/home/rack/.config/openbox/autostart <<'EOF'
 #!/bin/sh
 # Keep the panel awake and wait for the portal, then keep the rack console fullscreen.
 xset s off -dpms s noblank
+
+# Map the touchscreen onto the HDMI output.
+output="$(xrandr --current | awk '/ connected primary/ {print $1; exit}')"
+xinput list --name-only | grep -i 'ILITEK' | while read -r touch; do
+  [ -n "$output" ] && xinput map-to-output "$touch" "$output"
+done
+
+size="$(xrandr --current | awk '/^Screen 0/ {gsub(",", "", $10); print $8 "," $10}')"
+size="${size:-1280,720}"
+width="${size%,*}"
+height="${size#*,}"
+
+# On-screen keyboard that opens when a text field is tapped.
+export ACCESSIBILITY_ENABLED=1
+gsettings set org.gnome.desktop.interface toolkit-accessibility true 2>/dev/null
+gsettings set org.onboard use-system-defaults false
+gsettings set org.onboard layout '/usr/share/onboard/layouts/Compact.onboard'
+gsettings set org.onboard show-status-icon false
+gsettings set org.onboard show-tooltips false
+gsettings set org.onboard start-minimized true
+gsettings set org.onboard.auto-show enabled true
+gsettings set org.onboard.auto-show hide-on-key-press false
+gsettings set org.onboard.auto-show tablet-mode-detection-enabled false
+# A floating, forced-on-top window is the only mode that stays above the kiosk.
+gsettings set org.onboard.window docking-enabled false
+gsettings set org.onboard.window force-to-top true
+gsettings set org.onboard.window window-handles ''
+gsettings set org.onboard.window.landscape x 0
+gsettings set org.onboard.window.landscape y $((height - 260))
+gsettings set org.onboard.window.landscape width "$width"
+gsettings set org.onboard.window.landscape height 260
+gsettings set org.onboard.auto-show reposition-method-floating none
+gsettings set org.onboard.keyboard touch-input single
+gsettings set org.onboard.keyboard default-key-action single-stroke
+gsettings set org.onboard.typing-assistance.word-suggestions auto-learn false
+gsettings set org.onboard.lockdown disable-preferences true
+gsettings set org.onboard.lockdown disable-quit true
+onboard >/tmp/onboard.log 2>&1 &
+
 while ! curl -4 -fsS --max-time 5 -o /dev/null https://portal.vpstruelord.com/rack; do
   sleep 3
 done
-size="$(xrandr --current | awk '/^Screen 0/ {gsub(",", "", $11); print $8 "," $10}')"
-chromium --kiosk --start-fullscreen --window-position=0,0 --window-size="${size:-1280,720}" \
+chromium --kiosk --start-fullscreen --window-position=0,0 --window-size="$size" \
   --noerrdialogs --disable-session-crashed-bubble \
+  --force-renderer-accessibility --touch-events=enabled \
   --check-for-update-interval=31536000 \
   https://portal.vpstruelord.com/rack &
 EOF
