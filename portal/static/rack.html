@@ -287,12 +287,42 @@
     document.querySelectorAll("#menuView [data-go]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const go = btn.dataset.go;
-        if (go === "proxmox") location.href = state.proxmoxUi;
+        if (go === "proxmox") openProxmox();
         else if (go === "manager") location.href = "/";
         else if (go === "refresh") refresh(true);
         else showView(go);
       });
     });
+    async function openProxmox() {
+      let device = "";
+      try { device = localStorage.getItem("rackDevice") || ""; } catch (_) {}
+      if (!device) { location.href = state.proxmoxUi; return; }
+      toast("Opening Proxmox…");
+      try {
+        const res = await fetch("/api/rack/proxmox", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ device }),
+        });
+        if (res.status === 401) { location.href = "/?next=/rack"; return; }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ticket) throw new Error(data.error || "Could not open Proxmox");
+        // The kiosk's local proxy serves Proxmox with a trusted certificate.
+        const form = document.createElement("form");
+        form.method = "POST";
+        form.action = "https://127.0.0.1:8443/__rack/login";
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = "ticket";
+        input.value = data.ticket;
+        form.appendChild(input);
+        document.body.appendChild(form);
+        form.submit();
+      } catch (ex) {
+        toast(ex.message || "Could not open Proxmox");
+      }
+    }
     function showView(name) {
       state.view = name;
       $("menuView").classList.toggle("hidden", name !== "menu");

@@ -14532,6 +14532,26 @@ def rack_pin_request(payload: dict, client_ip: str = "") -> tuple[dict, str]:
     return {"ok": True}, _rack_pin_session(client_ip)
 
 
+RACK_PVE_USER = os.environ.get("RACK_PVE_USER", "rack@pve").strip() or "rack@pve"
+
+
+def rack_proxmox_ticket(device: str) -> str:
+    """Mint a Proxmox web ticket for the paired rack kiosk."""
+    portal_lockdown_assert()
+    _rack_pin_device(device)
+    if not re.fullmatch(r"[A-Za-z0-9._-]+@[A-Za-z0-9._-]+", RACK_PVE_USER):
+        raise ValueError("bad rack Proxmox user")
+    proc = proxmox_ssh(
+        "perl -MPVE::AccessControl -e 'print PVE::AccessControl::assemble_ticket($ARGV[0])' "
+        + shlex.quote(RACK_PVE_USER),
+        timeout=15,
+    )
+    ticket = (proc.stdout or "").strip()
+    if proc.returncode != 0 or not ticket.startswith("PVE:"):
+        raise RuntimeError("could not sign in to Proxmox")
+    return ticket
+
+
 def _verify_any_enroll_totp(code: str, *, purpose: str) -> bool:
     """Accept any enrolled TOTP once for a single purpose (login ≠ Settings unlock)."""
     purpose_n = str(purpose or "").strip().lower()
@@ -25163,6 +25183,20 @@ document.getElementById('f').onsubmit = async (e) => {
                 self._json(200, {"ok": False, "error": str(exc)})
             except Exception as exc:
                 self._json(500, {"ok": False, "error": str(exc)})
+            return
+        if path == "/api/rack/proxmox":
+            if not self._require_auth(api=True):
+                return
+            try:
+                payload = self._read_json()
+                if not isinstance(payload, dict):
+                    payload = {}
+                ticket = rack_proxmox_ticket(str(payload.get("device") or ""))
+                self._json(200, {"ok": True, "ticket": ticket})
+            except PermissionError as exc:
+                self._json(403, {"ok": False, "error": str(exc)})
+            except Exception as exc:
+                self._json(502, {"ok": False, "error": str(exc)[:240]})
             return
         if path == "/api/rack/vm":
             if not self._require_auth(api=True):
