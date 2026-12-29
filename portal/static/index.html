@@ -7155,14 +7155,11 @@
   </script>
   <script src="/static/sm-circle-crypto.js"></script>
 <script>
-  // The rack kiosk has no browser controls, so give it a way back.
+  // The rack kiosk has no browser controls, so give it the rack navigation bar.
   try {
-    if (localStorage.getItem("rackDevice")) {
-      const back = document.createElement("a");
-      back.href = "/rack";
-      back.textContent = "‹ Rack";
-      back.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:2147483000;padding:14px 22px;border-radius:999px;background:#12181e;color:#3ddea0;border:1px solid rgba(61,222,160,.5);font:600 18px system-ui,sans-serif;text-decoration:none;box-shadow:0 8px 24px rgba(0,0,0,.5)";
-      document.body.appendChild(back);
+    if (localStorage.getItem("rackDevice") && window.top === window) {
+      document.body.insertAdjacentHTML("beforeend", "<nav id=\"rackNav\" style=\"position:fixed;left:0;right:0;bottom:0;height:60px;z-index:2147483000;display:flex;justify-content:center;gap:6px;padding:6px 16px;box-sizing:border-box;background:#0a0e12;border-top:1px solid rgba(196,214,206,.15)\"><a href=\"/rack\" style=\"flex:1;max-width:170px;display:flex;align-items:center;justify-content:center;border-radius:14px;text-decoration:none;font:600 16px system-ui,sans-serif;color:#93a69d;\">Home</a><a href=\"/rack?view=machines\" style=\"flex:1;max-width:170px;display:flex;align-items:center;justify-content:center;border-radius:14px;text-decoration:none;font:600 16px system-ui,sans-serif;color:#93a69d;\">Machines</a><a href=\"/rack?view=viewer\" style=\"flex:1;max-width:170px;display:flex;align-items:center;justify-content:center;border-radius:14px;text-decoration:none;font:600 16px system-ui,sans-serif;color:#93a69d;\">Viewer</a><a href=\"/rack?view=tablet\" style=\"flex:1;max-width:170px;display:flex;align-items:center;justify-content:center;border-radius:14px;text-decoration:none;font:600 16px system-ui,sans-serif;color:#93a69d;\">Tablet</a><a href=\"/rack?view=proxmox\" style=\"flex:1;max-width:170px;display:flex;align-items:center;justify-content:center;border-radius:14px;text-decoration:none;font:600 16px system-ui,sans-serif;color:#93a69d;\">Proxmox</a><a href=\"/\" style=\"flex:1;max-width:170px;display:flex;align-items:center;justify-content:center;border-radius:14px;text-decoration:none;font:600 16px system-ui,sans-serif;color:#3ddea0;background:rgba(61,222,160,.14);\">Manager</a></nav>");
+      document.body.style.paddingBottom = "60px";
     }
   } catch (_) {}
 </script>
