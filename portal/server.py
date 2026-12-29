@@ -22904,12 +22904,6 @@ class Handler(BaseHTTPRequestHandler):
         ):
             pass  # public OTP test form APIs (rate-limited)
         elif not self._is_authed():
-            if path in ("/rack", "/rack/"):
-                self.send_response(302)
-                self.send_header("Location", "/?next=/rack")
-                self.send_header("Cache-Control", "no-store")
-                self.end_headers()
-                return
             if path.startswith("/api/") or path.startswith("/claim"):
                 self._unauthorized(api=True)
             else:
@@ -23042,13 +23036,6 @@ document.getElementById('f').onsubmit = async (e) => {
         if path == "/api/health":
             self._json(200, {"ok": True})
             return
-        if path in ("/rack", "/rack/"):
-            if not self._is_authed():
-                self.send_response(302)
-                self.send_header("Location", "/?next=/rack")
-                self.end_headers()
-                return
-            return self._serve_file(STATIC_DIR / "rack.html", "text/html; charset=utf-8")
         if path == "/api/rack/session":
             if not self._require_auth(api=True):
                 return
@@ -24174,19 +24161,11 @@ document.getElementById('f').onsubmit = async (e) => {
         if path in ("/claim", "/claim/", "/claim/api", "/api/plex/claim"):
             return self.do_GET()
         if not self._is_authed():
-            if path in ("/rack", "/rack/"):
-                self.send_response(302)
-                self.send_header("Location", "/?next=/rack")
-                self.send_header("Cache-Control", "no-store")
-                self.end_headers()
-                return
             if path.startswith("/api/") or path.startswith("/claim"):
                 self._unauthorized(api=True)
             else:
                 self._unauthorized(api=False)
             return
-        if path in ("/rack", "/rack/"):
-            return self.do_GET()
         if path == NAS_FILES_PREFIX or path.startswith(NAS_FILES_PREFIX + "/"):
             return proxy_nas_files_request(self, "HEAD")
         if path == BUFFALO_PREFIX or path.startswith(BUFFALO_PREFIX + "/"):

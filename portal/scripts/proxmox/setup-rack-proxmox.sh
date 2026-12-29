@@ -20,7 +20,7 @@ if [[ -n "$CA_SRC" ]]; then
   install -m 644 "$CA_SRC" "$DIR/pve-root-ca.pem"
 fi
 [[ -f "$DIR/pve-root-ca.pem" ]] || { echo "missing Proxmox CA certificate" >&2; exit 1; }
-DOCK_JS="${RACK_DOCK_JS:-$(cd "$(dirname "$0")" && pwd)/../../static/rack-dock.js}"
+DOCK_JS="${RACK_DOCK_JS:-$(cd "$(dirname "$0")" && pwd)/../../rack-site/rack-dock.js}"
 [[ -f "$DOCK_JS" ]] || { echo "missing $DOCK_JS" >&2; exit 1; }
 install -m 644 "$DOCK_JS" "$DIR/rack-dock.js"
 

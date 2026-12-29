@@ -126,7 +126,7 @@ fi
 # Debian's Chromium loads every extension in this folder.
 here="$(cd "$(dirname "$0")" && pwd)"
 ext_src="$here/rack-kiosk-extension"
-dock_js="${RACK_DOCK_JS:-$here/../../static/rack-dock.js}"
+dock_js="${RACK_DOCK_JS:-$here/../../rack-site/rack-dock.js}"
 [[ -d "$ext_src" && -f "$dock_js" ]] || { echo "missing rack-kiosk-extension or rack-dock.js" >&2; exit 1; }
 install -d -m 755 /usr/share/chromium/extensions/rack-kiosk
 install -m 644 "$ext_src"/* "$dock_js" /usr/share/chromium/extensions/rack-kiosk/

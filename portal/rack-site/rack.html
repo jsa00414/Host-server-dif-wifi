@@ -294,8 +294,7 @@
     };
     const $ = (id) => document.getElementById(id);
     const portal = "https://portal.vpstruelord.com";
-    const localSite = location.hostname === "rack.internal";
-    const loginUrl = localSite ? "/login" : "/?next=/rack";
+    const loginUrl = "/login";
 
     $("menuBtn").addEventListener("click", () => showView("tablet"));
     $("hostBtn").addEventListener("click", () => showView("host"));
@@ -303,10 +302,7 @@
     $("refreshBtn").addEventListener("click", () => refresh(true));
     function navigate(go) {
       if (go === "proxmox") openProxmox();
-      else if (go === "manager") {
-        if (localSite) openManager();
-        else location.href = "/";
-      }
+      else if (go === "manager") openManager();
       else showView(go);
     }
     document.querySelectorAll("#nav [data-nav]").forEach((btn) => {

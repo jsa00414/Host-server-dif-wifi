@@ -1,9 +1,5 @@
 # Proxmox host scripts
 
-## Rack touchscreen
-
-The 9-inch rack display is driven by `win11-hdmi` (`192.168.8.188`). After portal login, open `https://portal.vpstruelord.com/rack` on that screen for Proxmox machine controls and the VPS portal.
-
 ## 10-inch rack display
 
 VM `105` (`rack-display`, `192.168.8.195`) is a small Debian kiosk for the 10-inch server display. It opens its own local rack site at `https://rack.internal/rack`, served by nginx on the VM (`setup-rack-site.sh`). Only the rack API calls go to the portal. `attach-rack-display-usb.sh` passes the USB HDMI adapter and touchscreen through to VM 105. The HDMI capture dongle stays on `win11-hdmi`.

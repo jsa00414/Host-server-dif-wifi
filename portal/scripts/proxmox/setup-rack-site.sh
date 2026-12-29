@@ -5,13 +5,11 @@
 # Run inside the rack display VM as root after setup-rack-proxmox.sh:
 #   sudo bash setup-rack-site.sh [source-dir]
 # source-dir holds login.html, rack.html and rack-dock.js. Inside the
-# repository it defaults to portal/rack-site and portal/static.
+# repository it defaults to portal/rack-site.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
-SRC="${1:-}"
-LOGIN="${SRC:-$here/../../rack-site}/login.html"
-STATIC="${SRC:-$here/../../static}"
+SRC="${1:-$here/../../rack-site}"
 HOST=rack.internal
 PORTAL_HOST="${PORTAL_HOST:-portal.vpstruelord.com}"
 PORTAL_IP="${PORTAL_IP:-74.208.76.213}"
@@ -21,14 +19,14 @@ ROOT=/var/www/rack-site
 
 [[ "$(id -u)" -eq 0 ]] || { echo "run as root" >&2; exit 1; }
 [[ -f "$CA_DIR/local-ca.key" ]] || { echo "run setup-rack-proxmox.sh first" >&2; exit 1; }
-for f in "$LOGIN" "$STATIC/rack.html" "$STATIC/rack-dock.js"; do
+for f in "$SRC/login.html" "$SRC/rack.html" "$SRC/rack-dock.js"; do
   [[ -f "$f" ]] || { echo "missing $f" >&2; exit 1; }
 done
 
 install -d -m 755 "$DIR" "$ROOT" "$ROOT/static"
-install -m 644 "$LOGIN" "$ROOT/login.html"
-install -m 644 "$STATIC/rack.html" "$ROOT/rack.html"
-install -m 644 "$STATIC/rack-dock.js" "$ROOT/static/rack-dock.js"
+install -m 644 "$SRC/login.html" "$ROOT/login.html"
+install -m 644 "$SRC/rack.html" "$ROOT/rack.html"
+install -m 644 "$SRC/rack-dock.js" "$ROOT/static/rack-dock.js"
 chmod 644 "$CA_DIR/local-ca.crt"
 
 if [[ ! -f "$DIR/site.crt" ]]; then
@@ -65,7 +63,7 @@ proxy_ssl_verify_depth 4;
 proxy_ssl_trusted_certificate /etc/ssl/certs/ca-certificates.crt;
 proxy_set_header Host $PORTAL_HOST;
 proxy_set_header Origin https://$PORTAL_HOST;
-proxy_set_header Referer https://$PORTAL_HOST/rack;
+proxy_set_header Referer https://$PORTAL_HOST/;
 proxy_hide_header Strict-Transport-Security;
 proxy_hide_header Alt-Svc;
 proxy_read_timeout 60s;
