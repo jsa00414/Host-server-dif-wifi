@@ -163,9 +163,9 @@
     body.rack-pin #form { display: none; }
     body.rack-pin .rack-leds { grid-column: 1; grid-row: 2; }
     body.rack-pin h1 { grid-column: 1; grid-row: 3; font-size: 2.4rem; }
-    body.rack-pin .sub { grid-column: 1; grid-row: 3; align-self: end; transform: translateY(calc(100% + 12px)); font-size: 1.2rem; }
+    body.rack-pin .sub { display: none; }
     body.rack-pin .pin { display: contents; }
-    .pin-status { grid-column: 1; grid-row: 4; margin-top: 84px; text-align: center; }
+    .pin-status { grid-column: 1; grid-row: 4; margin-top: 40px; text-align: center; }
     .pin-dots { display: flex; justify-content: center; gap: 18px; }
     .pin-dots i {
       width: 24px; height: 24px; border-radius: 50%;
@@ -187,7 +187,6 @@
     @media (max-width: 760px) {
       body.rack-pin, body.rack-pin .shell { height: auto; overflow: auto; }
       body.rack-pin .card { display: block; padding: 24px; }
-      body.rack-pin .sub { transform: none; }
       .pin-status { margin-top: 24px; }
       .pin-pad { margin-top: 16px; grid-template-rows: repeat(4, 68px); }
     }
@@ -513,7 +512,6 @@
         if (/^[0-9]$/.test(e.key)) pinPress(e.key);
         else if (e.key === "Backspace") pinPress("back");
       });
-      document.getElementById("sub").textContent = "Enter your current Authenticator code.";
       pinRender();
     }
     applyRackSignIn();
