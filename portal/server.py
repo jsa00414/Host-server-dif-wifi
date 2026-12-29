@@ -14435,6 +14435,140 @@ def complete_portal_login_passkey(
     }
 
 
+# --- Rack display 6-digit code sign-in ---
+# Only the paired rack kiosk may use the code. The kiosk holds a device token
+# whose SHA-256 is stored in RACK_PIN_PATH.
+RACK_PIN_PATH = Path(
+    os.environ.get("RACK_PIN_PATH", "/opt/servermanager/panel/rack-pin.json")
+)
+RACK_PIN_MAX_FAILS = 5
+RACK_PIN_LOCK_SECONDS = 300
+RACK_PIN_SETUP_TTL = 180
+_rack_pin_lock = threading.Lock()
+_rack_pin_setup: dict[str, float] = {}
+
+
+def _rack_pin_load() -> dict:
+    try:
+        data = json.loads(RACK_PIN_PATH.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _rack_pin_save(data: dict) -> None:
+    RACK_PIN_PATH.parent.mkdir(parents=True, exist_ok=True)
+    tmp = RACK_PIN_PATH.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data), encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    tmp.replace(RACK_PIN_PATH)
+
+
+def _rack_pin_hash(code: str, salt: str) -> str:
+    return hashlib.pbkdf2_hmac(
+        "sha256", code.encode("ascii"), bytes.fromhex(salt), 200_000
+    ).hex()
+
+
+def _rack_pin_device(device: str) -> dict:
+    data = _rack_pin_load()
+    expected = str(data.get("device_hash") or "")
+    given = hashlib.sha256(str(device or "").encode("utf-8")).hexdigest()
+    if not device or not expected or not hmac.compare_digest(expected, given):
+        raise PermissionError("This screen is not paired with the rack panel.")
+    return data
+
+
+def _rack_pin_digits(code: str) -> str:
+    code = str(code or "").strip()
+    if not re.fullmatch(r"[0-9]{6}", code):
+        raise ValueError("Enter a 6-digit code.")
+    return code
+
+
+def _rack_pin_assert_open(data: dict, now: float) -> None:
+    until = float(data.get("locked_until") or 0)
+    if until > now:
+        minutes = max(1, int((until - now + 59) // 60))
+        raise ValueError(f"Too many wrong codes. Try again in {minutes} min.")
+
+
+def _rack_pin_fail(data: dict, now: float) -> None:
+    fails = int(data.get("fails") or 0) + 1
+    data["fails"] = fails
+    if fails >= RACK_PIN_MAX_FAILS:
+        rounds = int(data.get("lock_rounds") or 0)
+        data["locked_until"] = now + min(3600, RACK_PIN_LOCK_SECONDS * (2 ** rounds))
+        data["lock_rounds"] = rounds + 1
+        data["fails"] = 0
+    _rack_pin_save(data)
+
+
+def _rack_pin_session(client_ip: str) -> str:
+    session = create_session()
+    try:
+        sm_auth.send_portal_login_email(
+            client_ip=client_ip or "",
+            user=AUTH_USER,
+            method="rack-code",
+            smtp_send=_smtp_send_email,
+        )
+    except Exception:
+        pass
+    try:
+        send_portal_login_sms(client_ip=client_ip or "", method="rack-code")
+    except Exception:
+        pass
+    return session
+
+
+def rack_pin_request(payload: dict, client_ip: str = "") -> tuple[dict, str]:
+    """Handle rack code sign-in and setup. Returns (body, session token)."""
+    portal_lockdown_assert()
+    action = str(payload.get("action") or "status")
+    now = time.time()
+    with _rack_pin_lock:
+        data = _rack_pin_device(str(payload.get("device") or ""))
+        if action == "status":
+            return {"ok": True, "configured": bool(data.get("pin_hash"))}, ""
+        _rack_pin_assert_open(data, now)
+        code = _rack_pin_digits(payload.get("code"))
+        if action == "login":
+            salt = str(data.get("salt") or "")
+            expected = str(data.get("pin_hash") or "")
+            if not salt or not expected:
+                raise ValueError("Set up a rack code first.")
+            if not hmac.compare_digest(expected, _rack_pin_hash(code, salt)):
+                _rack_pin_fail(data, now)
+                _rack_pin_assert_open(data, now)
+                left = RACK_PIN_MAX_FAILS - int(data.get("fails") or 0)
+                raise ValueError(f"Wrong code. {left} tries left.")
+            data.update(fails=0, lock_rounds=0, locked_until=0)
+            _rack_pin_save(data)
+        elif action == "authorize":
+            if not _verify_any_enroll_totp(code, purpose="rack-pin-setup"):
+                _rack_pin_fail(data, now)
+                _rack_pin_assert_open(data, now)
+                raise ValueError("Incorrect or already-used Authenticator code.")
+            data.update(fails=0, lock_rounds=0, locked_until=0)
+            _rack_pin_save(data)
+            _rack_pin_setup.clear()
+            token = secrets.token_urlsafe(24)
+            _rack_pin_setup[token] = now + RACK_PIN_SETUP_TTL
+            return {"ok": True, "setup_token": token}, ""
+        elif action == "set":
+            token = str(payload.get("setup_token") or "")
+            if _rack_pin_setup.pop(token, 0) <= now:
+                raise ValueError("Setup expired. Enter a new Authenticator code.")
+            salt = secrets.token_hex(16)
+            data.update(salt=salt, pin_hash=_rack_pin_hash(code, salt),
+                        fails=0, lock_rounds=0, locked_until=0)
+            _rack_pin_save(data)
+        else:
+            raise ValueError("Unknown rack code action.")
+    return {"ok": True}, _rack_pin_session(client_ip)
+
+
 def _verify_any_enroll_totp(code: str, *, purpose: str) -> bool:
     """Accept any enrolled TOTP once for a single purpose (login ≠ Settings unlock)."""
     purpose_n = str(purpose or "").strip().lower()
@@ -24054,6 +24188,20 @@ document.getElementById('f').onsubmit = async (e) => {
                 self._json(400, {"ok": False, "error": str(exc)})
             except Exception as exc:
                 self._json(500, {"ok": False, "error": str(exc)})
+            return
+        if path == "/api/rack/pin":
+            try:
+                payload = self._read_json()
+                if not isinstance(payload, dict):
+                    payload = {}
+                body, session = rack_pin_request(payload, request_client_ip(self))
+                self._json(200, body, set_cookie=session or None)
+            except PermissionError as exc:
+                self._json(401, {"ok": False, "error": str(exc)})
+            except ValueError as exc:
+                self._json(403, {"ok": False, "error": str(exc)})
+            except Exception as exc:
+                self._json(500, {"ok": False, "error": str(exc)[:240]})
             return
         if path == "/api/login":
             try:

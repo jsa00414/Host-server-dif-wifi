@@ -203,6 +203,12 @@
     </div>
   </div>
   <script>
+    (function keepRackDevice() {
+      const device = new URLSearchParams(location.hash.slice(1)).get("device");
+      if (!device) return;
+      try { localStorage.setItem("rackDevice", device); } catch (_) {}
+      history.replaceState(null, "", location.pathname + location.search);
+    })();
     const state = { proxmoxUi: "https://192.168.8.162:8006/", filter: "all", selected: 0, busy: 0, viewing: 0, view: "menu", vms: [] };
     const screens = { 103: "HDMI rack screen", 105: "this display" };
     document.getElementById("openManager").addEventListener("click", () => { location.href = "/"; });
