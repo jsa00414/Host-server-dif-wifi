@@ -130,6 +130,11 @@ dock_js="${RACK_DOCK_JS:-$here/../../static/rack-dock.js}"
 [[ -d "$ext_src" && -f "$dock_js" ]] || { echo "missing rack-kiosk-extension or rack-dock.js" >&2; exit 1; }
 install -d -m 755 /usr/share/chromium/extensions/rack-kiosk
 install -m 644 "$ext_src"/* "$dock_js" /usr/share/chromium/extensions/rack-kiosk/
+# Let Plex reach the media server on the LAN without a permission prompt.
+install -d /etc/chromium/policies/managed
+cat >/etc/chromium/policies/managed/rack-kiosk.json <<'EOF'
+{ "LocalNetworkAccessAllowedForUrls": ["https://plex.vpstruelord.com"] }
+EOF
 
 install -d -o rack -g rack /home/rack/.config/openbox
 cat >/home/rack/.config/openbox/autostart <<'EOF'

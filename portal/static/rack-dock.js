@@ -84,7 +84,7 @@
     document.addEventListener("pointerdown", tap, true);
     // Keep the revealing taps from also pressing whatever is underneath.
     document.addEventListener("click", (e) => {
-      if (e.composedPath().includes(edge) || (Date.now() < swallowUntil && !inside(e))) {
+      if (e.composedPath().includes(edge) || Date.now() < swallowUntil) {
         e.preventDefault();
         e.stopPropagation();
       }
