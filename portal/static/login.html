@@ -152,7 +152,11 @@
     body.rack-signin .rack-leds i.on { background: #3ddea0; box-shadow: 0 0 8px rgba(61,222,160,.8); }
     body.rack-signin input, body.rack-signin button[type="submit"] { min-height: 56px; font-size: 1.05rem; }
     .pin { display: none; }
-    body.rack-pin { padding: 0; align-items: stretch; height: 100vh; overflow: hidden; user-select: none; -webkit-user-select: none; }
+    body.rack-pin {
+      padding: 0; align-items: stretch; height: 100vh; overflow: hidden; user-select: none; -webkit-user-select: none;
+      background: #07090c;
+      box-shadow: inset 0 0 160px 10px rgba(61,222,160,.2), inset 0 0 40px rgba(61,222,160,.12);
+    }
     body.rack-pin .shell { width: 100%; height: 100vh; }
     body.rack-pin .shell::before { display: none; }
     body.rack-pin .card {
