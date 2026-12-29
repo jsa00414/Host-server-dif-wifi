@@ -157,39 +157,33 @@
     body.rack-pin .shell::before { display: none; }
     body.rack-pin .card {
       height: 100%; margin: 0; border: 0; border-radius: 0; box-shadow: none; background: transparent;
-      display: grid; grid-template-columns: 1fr minmax(360px, 46%); grid-template-rows: 1fr auto auto auto 1fr;
-      column-gap: 48px; padding: 32px 48px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 24px;
     }
     body.rack-pin #form { display: none; }
-    body.rack-pin .rack-leds { grid-column: 1; grid-row: 2; }
-    body.rack-pin h1 { grid-column: 1; grid-row: 3; font-size: 2.4rem; }
+    body.rack-pin .rack-leds { margin-bottom: 10px; }
+    body.rack-pin h1 { font-size: 1.9rem; }
     body.rack-pin .sub { display: none; }
     body.rack-pin .pin { display: contents; }
-    .pin-status { grid-column: 1; grid-row: 4; margin-top: 40px; text-align: center; }
-    .pin-dots { display: flex; justify-content: center; gap: 18px; }
+    .pin-status { margin-top: 20px; text-align: center; }
+    .pin-dots { display: flex; justify-content: center; gap: 16px; }
     .pin-dots i {
-      width: 24px; height: 24px; border-radius: 50%;
+      width: 20px; height: 20px; border-radius: 50%;
       border: 2px solid rgba(170,210,185,.4);
     }
     .pin-dots i.on { background: var(--accent); border-color: var(--accent); box-shadow: 0 0 10px rgba(61,222,160,.6); }
-    .pin-status .err { margin-top: 22px; font-size: 1rem; }
+    .pin-status .err { margin: 10px 0 6px; font-size: .95rem; }
     .pin-pad {
-      grid-column: 2; grid-row: 1 / -1; min-height: 0;
-      display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(4, 1fr); gap: 14px;
+      --key: min(104px, calc((100vh - 250px) / 4));
+      display: grid; grid-template-columns: repeat(3, var(--key)); grid-auto-rows: var(--key);
+      gap: 12px 32px;
     }
     .pin-pad button {
-      margin: 0; min-height: 0; border-radius: 22px;
+      margin: 0; padding: 0; min-height: 0; width: 100%; height: 100%; border-radius: 50%;
       border: 1px solid var(--line); background: linear-gradient(180deg, #1a232c, #12181e); color: var(--text);
-      font-size: 2.4rem; font-weight: 600; touch-action: manipulation;
+      font-size: 2.1rem; font-weight: 600; touch-action: manipulation;
     }
     .pin-pad button:active { background: rgba(61,222,160,.25); }
-    .pin-pad button.alt { font-size: 1.15rem; color: var(--muted); }
-    @media (max-width: 760px) {
-      body.rack-pin, body.rack-pin .shell { height: auto; overflow: auto; }
-      body.rack-pin .card { display: block; padding: 24px; }
-      .pin-status { margin-top: 24px; }
-      .pin-pad { margin-top: 16px; grid-template-rows: repeat(4, 68px); }
-    }
+    .pin-pad button.alt { font-size: 1rem; color: var(--muted); background: transparent; border-color: transparent; }
     .err {
       min-height: 1.2em;
       margin: 0;
