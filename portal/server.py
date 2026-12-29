@@ -14552,6 +14552,35 @@ def rack_proxmox_ticket(device: str) -> str:
     return ticket
 
 
+RACK_SITE_ORIGIN = os.environ.get("RACK_SITE_ORIGIN", "https://rack.internal").strip()
+RACK_HANDOFF_SECONDS = 30
+_rack_handoffs: dict[str, tuple[str, float]] = {}
+_rack_handoff_lock = threading.Lock()
+
+
+def rack_handoff_create(device: str, session: str | None) -> str:
+    """Issue a one-time code that carries the kiosk session over to the portal."""
+    portal_lockdown_assert()
+    _rack_pin_device(device)
+    if not session or not session_valid(session):
+        raise PermissionError("Sign in to the rack panel first.")
+    now = time.time()
+    code = secrets.token_urlsafe(32)
+    with _rack_handoff_lock:
+        for key in [k for k, (_, until) in _rack_handoffs.items() if until <= now]:
+            del _rack_handoffs[key]
+        _rack_handoffs[code] = (session, now + RACK_HANDOFF_SECONDS)
+    return code
+
+
+def rack_handoff_redeem(code: str, origin: str) -> str:
+    with _rack_handoff_lock:
+        session, until = _rack_handoffs.pop(str(code or ""), ("", 0.0))
+    if origin != RACK_SITE_ORIGIN or until <= time.time() or not session_valid(session):
+        raise PermissionError("This sign-in link has expired.")
+    return session
+
+
 def rack_plex_token(device: str) -> str:
     """Return the Plex account sign-in for the paired rack kiosk."""
     portal_lockdown_assert()
@@ -23020,6 +23049,11 @@ document.getElementById('f').onsubmit = async (e) => {
                 self.end_headers()
                 return
             return self._serve_file(STATIC_DIR / "rack.html", "text/html; charset=utf-8")
+        if path == "/api/rack/session":
+            if not self._require_auth(api=True):
+                return
+            self._json(200, {"ok": True})
+            return
         if path == "/api/rack/status":
             if not self._require_auth(api=True):
                 return
@@ -24204,6 +24238,24 @@ document.getElementById('f').onsubmit = async (e) => {
             except Exception as exc:
                 self._json(500, {"ok": False, "error": str(exc)[:240]})
             return
+        if path == "/api/rack/handoff/open":
+            length = min(int(self.headers.get("Content-Length") or 0), 1024)
+            form = parse_qs(self.rfile.read(length).decode("utf-8", "replace"))
+            try:
+                session = rack_handoff_redeem(
+                    (form.get("code") or [""])[0], str(self.headers.get("Origin") or "")
+                )
+            except PermissionError:
+                self.send_response(303)
+                self.send_header("Location", RACK_SITE_ORIGIN + "/rack")
+            else:
+                self.send_response(303)
+                self.send_header("Location", "/")
+                self.send_header("Set-Cookie", _cookie_set_header(session))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if path == "/api/login":
             try:
                 payload = self._read_json()
@@ -25211,6 +25263,23 @@ document.getElementById('f').onsubmit = async (e) => {
                     payload = {}
                 ticket = rack_proxmox_ticket(str(payload.get("device") or ""))
                 self._json(200, {"ok": True, "ticket": ticket})
+            except PermissionError as exc:
+                self._json(403, {"ok": False, "error": str(exc)})
+            except Exception as exc:
+                self._json(502, {"ok": False, "error": str(exc)[:240]})
+            return
+        if path == "/api/rack/handoff":
+            if not self._require_auth(api=True):
+                return
+            try:
+                payload = self._read_json()
+                if not isinstance(payload, dict):
+                    payload = {}
+                code = rack_handoff_create(
+                    str(payload.get("device") or ""),
+                    parse_session_cookie(self.headers.get("Cookie")),
+                )
+                self._json(200, {"ok": True, "code": code})
             except PermissionError as exc:
                 self._json(403, {"ok": False, "error": str(exc)})
             except Exception as exc:

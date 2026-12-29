@@ -7154,16 +7154,5 @@
     })();
   </script>
   <script src="/static/sm-circle-crypto.js"></script>
-<script>
-  // The rack kiosk has no browser controls, so give it the rack navigation bar.
-  try {
-    if (localStorage.getItem("rackDevice") && window.top === window) {
-      document.body.insertAdjacentHTML("beforeend", "<nav id=\"rackNav\" hidden data-active=\"manager\"></nav>");
-      const dock = document.createElement("script");
-      dock.src = "/static/rack-dock.js";
-      document.body.appendChild(dock);
-    }
-  } catch (_) {}
-</script>
 </body>
 </html>

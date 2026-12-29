@@ -113,7 +113,7 @@
     ["machines", "Machines", "/rack?view=machines", [rect(3, 4, 18, 6), rect(3, 14, 18, 6)]],
     ["viewer", "Viewer", "/rack?view=viewer", [rect(3, 4, 18, 12), path("M8 20h8M12 16v4")]],
     ["proxmox", "Proxmox", "/rack?view=proxmox", [path("M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5")]],
-    ["manager", "Manager", "/", [rect(3, 3, 7, 7), rect(14, 3, 7, 7), rect(3, 14, 7, 7), rect(14, 14, 7, 7)]],
+    ["manager", "Manager", "/rack?view=manager", [rect(3, 3, 7, 7), rect(14, 3, 7, 7), rect(3, 14, 7, 7), rect(14, 14, 7, 7)]],
   ];
 
   // Build the same dock on pages outside the rack console.
@@ -144,6 +144,7 @@
         e.preventDefault();
         e.stopPropagation();
         dock.classList.remove("open");
+        if (key === "manager" && active === "manager") return;
         location.href = link.href;
       });
       dock.appendChild(link);

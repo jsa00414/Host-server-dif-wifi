@@ -293,6 +293,9 @@
       "openvpn-server-sm": "OpenVPN", "wg-quick@wg-ru": "WireGuard", caddy: "Web server",
     };
     const $ = (id) => document.getElementById(id);
+    const portal = "https://portal.vpstruelord.com";
+    const localSite = location.hostname === "rack.internal";
+    const loginUrl = localSite ? "/login" : "/?next=/rack";
 
     $("menuBtn").addEventListener("click", () => showView("tablet"));
     $("hostBtn").addEventListener("click", () => showView("host"));
@@ -300,7 +303,10 @@
     $("refreshBtn").addEventListener("click", () => refresh(true));
     function navigate(go) {
       if (go === "proxmox") openProxmox();
-      else if (go === "manager") location.href = "/";
+      else if (go === "manager") {
+        if (localSite) openManager();
+        else location.href = "/";
+      }
       else showView(go);
     }
     document.querySelectorAll("#nav [data-nav]").forEach((btn) => {
@@ -331,7 +337,7 @@
     $("lockBtn").addEventListener("click", async () => {
       if (!(await ask("Lock the rack panel?"))) return;
       await fetch("/logout", { credentials: "include" }).catch(() => {});
-      location.href = "/?next=/rack";
+      location.href = loginUrl;
     });
     async function openProxmox() {
       let device = "";
@@ -345,7 +351,7 @@
           credentials: "include",
           body: JSON.stringify({ device }),
         });
-        if (res.status === 401) { location.href = "/?next=/rack"; return; }
+        if (res.status === 401) { location.href = loginUrl; return; }
         const data = await res.json().catch(() => ({}));
         if (!res.ok || !data.ticket) throw new Error(data.error || "Could not open Proxmox");
         // The kiosk's local proxy serves Proxmox with a trusted certificate.
@@ -363,6 +369,34 @@
         toast(ex.message || "Could not open Proxmox");
       }
     }
+    async function openManager() {
+      let device = "";
+      try { device = localStorage.getItem("rackDevice") || ""; } catch (_) {}
+      toast("Opening Server Manager…");
+      try {
+        const res = await fetch("/api/rack/handoff", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ device }),
+        });
+        if (res.status === 401) { location.href = loginUrl; return; }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.code) throw new Error(data.error || "Could not open Server Manager");
+        const form = document.createElement("form");
+        form.method = "POST";
+        form.action = portal + "/api/rack/handoff/open";
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = "code";
+        input.value = data.code;
+        form.appendChild(input);
+        document.body.appendChild(form);
+        form.submit();
+      } catch (ex) {
+        toast(ex.message || "Could not open Server Manager");
+      }
+    }
     async function openPlex(url) {
       let device = "";
       try { device = localStorage.getItem("rackDevice") || ""; } catch (_) {}
@@ -374,7 +408,7 @@
           credentials: "include",
           body: JSON.stringify({ device }),
         });
-        if (res.status === 401) { location.href = "/?next=/rack"; return; }
+        if (res.status === 401) { location.href = loginUrl; return; }
         const data = await res.json().catch(() => ({}));
         // The kiosk extension moves this sign-in into Plex before the page loads.
         location.href = res.ok && data.token ? url + "#rackplex=" + data.token : url;
@@ -538,7 +572,7 @@
       let data;
       try {
         const res = await fetch("/api/rack/status", { credentials: "include" });
-        if (res.status === 401) { location.href = "/?next=/rack"; return; }
+        if (res.status === 401) { location.href = loginUrl; return; }
         data = await res.json();
       } catch (_) {
         $("summary").textContent = "Portal unreachable";
@@ -623,7 +657,10 @@
     $("viewerClose").addEventListener("click", closeViewer);
     const start = new URLSearchParams(location.search).get("view");
     showView(["machines", "viewer", "host"].includes(start) ? start : "tablet");
-    if (start === "proxmox") openProxmox();
+    if (start === "proxmox" || start === "manager") {
+      history.replaceState(null, "", location.pathname);
+      navigate(start);
+    }
     tick();
     setInterval(tick, 15000);
     refresh();

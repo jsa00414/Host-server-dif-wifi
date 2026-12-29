@@ -49,7 +49,7 @@ cat >/usr/local/sbin/rack-proxmox-login.py <<'PY'
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, quote
 
-PORTAL = "https://portal.vpstruelord.com"
+PORTAL = "https://rack.internal"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -126,7 +126,7 @@ server {
     proxy_set_header Accept-Encoding "";
     proxy_buffering off;
     proxy_read_timeout 3600s;
-    sub_filter '</body>' '<nav id="rackNav" hidden data-active="proxmox" data-base="https://portal.vpstruelord.com"></nav><script src="/__rack/dock.js"></script></body>';
+    sub_filter '</body>' '<nav id="rackNav" hidden data-active="proxmox" data-base="https://rack.internal"></nav><script src="/__rack/dock.js"></script></body>';
     sub_filter_once on;
   }
 }

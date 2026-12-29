@@ -56,6 +56,20 @@ class TestRackPin(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Too many wrong codes"):
             self.call("login", code="111111")
 
+    def test_handoff_is_single_use_and_bound_to_rack_site(self) -> None:
+        with mock.patch.object(server, "session_valid", side_effect=lambda s: s == "sess"):
+            with self.assertRaises(PermissionError):
+                server.rack_handoff_create("other", "sess")
+            with self.assertRaises(PermissionError):
+                server.rack_handoff_create("kiosk", "nope")
+            code = server.rack_handoff_create("kiosk", "sess")
+            self.assertEqual(server.rack_handoff_redeem(code, server.RACK_SITE_ORIGIN), "sess")
+            with self.assertRaises(PermissionError):
+                server.rack_handoff_redeem(code, server.RACK_SITE_ORIGIN)
+            code = server.rack_handoff_create("kiosk", "sess")
+            with self.assertRaises(PermissionError):
+                server.rack_handoff_redeem(code, "https://example.com")
+
     def test_plex_token_only_for_paired_device(self) -> None:
         done = mock.Mock(returncode=0, stdout="abcdefghij0123456789\n")
         with mock.patch.object(server, "proxmox_ssh", return_value=done) as ssh:

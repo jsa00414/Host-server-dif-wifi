@@ -180,10 +180,11 @@ gsettings set org.onboard.lockdown disable-preferences true
 gsettings set org.onboard.lockdown disable-quit true
 onboard >/tmp/onboard.log 2>&1 &
 
-while ! curl -4 -fsS --max-time 5 -o /dev/null https://portal.vpstruelord.com/rack; do
+while ! curl -4 -fsS --max-time 5 --cacert /etc/rack-proxmox/local-ca.crt -o /dev/null https://rack.internal/login; do
   sleep 3
 done
-# The device token pairs this kiosk with the portal's rack sign-in.
+# The device token pairs this kiosk with the rack sign-in.
+# setup-rack-site.sh serves the local rack site.
 device="$(cat /home/rack/.config/rack-device 2>/dev/null || true)"
 # Restart the kiosk if the browser exits, and keep the panel awake.
 while true; do
@@ -193,7 +194,7 @@ while true; do
     --force-renderer-accessibility --touch-events=enabled \
     --enable-unsafe-swiftshader \
     --check-for-update-interval=31536000 \
-    "https://portal.vpstruelord.com/rack${device:+#device=$device}"
+    "https://rack.internal/rack${device:+#device=$device}"
   sleep 3
 done &
 EOF
