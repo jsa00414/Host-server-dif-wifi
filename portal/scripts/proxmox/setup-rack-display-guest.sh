@@ -286,6 +286,7 @@ EOF
 systemctl daemon-reload
 systemctl disable rack-display-hotplug.service >/dev/null 2>&1 || true
 systemctl enable qemu-guest-agent
+timedatectl set-timezone "${RACK_TIMEZONE:-America/New_York}"
 systemctl set-default graphical.target
 systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target
 udevadm control --reload || true

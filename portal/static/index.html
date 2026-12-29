@@ -7154,5 +7154,17 @@
     })();
   </script>
   <script src="/static/sm-circle-crypto.js"></script>
+<script>
+  // The rack kiosk has no browser controls, so give it a way back.
+  try {
+    if (localStorage.getItem("rackDevice")) {
+      const back = document.createElement("a");
+      back.href = "/rack";
+      back.textContent = "‹ Rack";
+      back.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:2147483000;padding:14px 22px;border-radius:999px;background:#12181e;color:#3ddea0;border:1px solid rgba(61,222,160,.5);font:600 18px system-ui,sans-serif;text-decoration:none;box-shadow:0 8px 24px rgba(0,0,0,.5)";
+      document.body.appendChild(back);
+    }
+  } catch (_) {}
+</script>
 </body>
 </html>
