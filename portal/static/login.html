@@ -180,7 +180,6 @@
     }
     .pin-pad button:active { background: rgba(61,222,160,.25); }
     .pin-pad button.alt { font-size: 1rem; color: var(--muted); }
-    .pin-link { margin-top: 18px; width: 100%; }
     @media (max-width: 760px) {
       body.rack-pin .card { grid-template-columns: 1fr; padding: 20px; }
       .pin-pad { grid-column: 1; grid-row: auto; margin-top: 16px; }
@@ -205,7 +204,6 @@
         <div class="pin-status">
           <div class="pin-dots" id="pinDots" aria-label="Code digits entered"><i></i><i></i><i></i><i></i><i></i><i></i></div>
           <p class="err" id="pinErr" aria-live="polite"></p>
-          <button type="button" class="ghost pin-link" id="pinReset">Reset code</button>
         </div>
         <div class="pin-pad" id="pinPad"></div>
       </div>
@@ -428,13 +426,7 @@
         pass.closest("label").appendChild(toggle);
       }
     }
-    const rackPin = { device: "", step: "", digits: "", first: "", setup: "", configured: false, busy: false };
-    const pinText = {
-      login: "Enter your 6-digit code.",
-      authorize: "Enter your Authenticator code to set up a rack code.",
-      create: "Choose a new 6-digit code.",
-      confirm: "Enter the new code again.",
-    };
+    const rackPin = { device: "", digits: "", busy: false };
     function rackDevice() {
       const hash = new URLSearchParams(location.hash.slice(1)).get("device");
       try {
@@ -466,48 +458,18 @@
       document.querySelectorAll("#pinDots i").forEach((dot, i) => dot.classList.toggle("on", i < rackPin.digits.length));
       document.querySelectorAll("#pinPad button").forEach((b) => { b.disabled = rackPin.busy; });
     }
-    function pinStep(step, error) {
-      rackPin.step = step;
-      rackPin.digits = "";
-      document.getElementById("sub").textContent = pinText[step];
-      document.getElementById("pinErr").textContent = error || "";
-      const reset = document.getElementById("pinReset");
-      reset.textContent = step === "login" ? "Reset code" : "Cancel";
-      reset.classList.toggle("show", rackPin.configured);
-      pinRender();
-    }
     async function pinSubmit() {
       const code = rackPin.digits;
-      const step = rackPin.step;
-      if (step === "create") {
-        rackPin.first = code;
-        pinStep("confirm");
-        return;
-      }
-      if (step === "confirm" && code !== rackPin.first) {
-        pinStep("create", "Codes did not match. Try again.");
-        return;
-      }
       rackPin.busy = true;
       pinRender();
       try {
-        if (step === "login") {
-          await pinCall("login", { code });
-          location.href = "/rack";
-          return;
-        }
-        if (step === "authorize") {
-          const data = await pinCall("authorize", { code });
-          rackPin.setup = data.setup_token;
-          rackPin.busy = false;
-          pinStep("create");
-          return;
-        }
-        await pinCall("set", { code, setup_token: rackPin.setup });
+        await pinCall("login", { code });
         location.href = "/rack";
       } catch (ex) {
         rackPin.busy = false;
-        pinStep(step === "confirm" ? "authorize" : step, ex.message);
+        rackPin.digits = "";
+        document.getElementById("pinErr").textContent = ex.message;
+        pinRender();
       }
     }
     function pinPress(key) {
@@ -524,10 +486,9 @@
       rackPin.device = rackDevice();
       if (!rackPin.device) return;
       try {
-        rackPin.configured = !!(await pinCall("status")).configured;
+        await pinCall("status");
       } catch (ex) {
         if (ex.status === 401) return;
-        rackPin.configured = true;
       }
       document.body.classList.add("rack-pin");
       document.getElementById("user").blur();
@@ -540,14 +501,12 @@
         b.addEventListener("click", () => pinPress(key));
         pad.appendChild(b);
       }
-      document.getElementById("pinReset").addEventListener("click", () => {
-        if (!rackPin.busy) pinStep(rackPin.step === "login" ? "authorize" : "login");
-      });
       document.addEventListener("keydown", (e) => {
         if (/^[0-9]$/.test(e.key)) pinPress(e.key);
         else if (e.key === "Backspace") pinPress("back");
       });
-      pinStep(rackPin.configured ? "login" : "authorize");
+      document.getElementById("sub").textContent = "Enter your current Authenticator code.";
+      pinRender();
     }
     applyRackSignIn();
     loadBrand();

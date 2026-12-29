@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Pair the rack display kiosk with the portal's 6-digit rack code sign-in.
-# Run on the VPS as root. Re-running issues a new device token and keeps the code.
+# Pair the rack display kiosk with the portal's Authenticator-code rack sign-in.
+# Run on the VPS as root. Re-running issues a new device token.
 #   sudo bash pair-rack-display.sh
 set -euo pipefail
 

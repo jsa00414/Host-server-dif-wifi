@@ -14435,17 +14435,15 @@ def complete_portal_login_passkey(
     }
 
 
-# --- Rack display 6-digit code sign-in ---
-# Only the paired rack kiosk may use the code. The kiosk holds a device token
-# whose SHA-256 is stored in RACK_PIN_PATH.
+# --- Rack display Authenticator-code sign-in ---
+# Only the paired rack kiosk may sign in with an Authenticator code alone.
+# The kiosk holds a device token whose SHA-256 is stored in RACK_PIN_PATH.
 RACK_PIN_PATH = Path(
     os.environ.get("RACK_PIN_PATH", "/opt/servermanager/panel/rack-pin.json")
 )
 RACK_PIN_MAX_FAILS = 5
 RACK_PIN_LOCK_SECONDS = 300
-RACK_PIN_SETUP_TTL = 180
 _rack_pin_lock = threading.Lock()
-_rack_pin_setup: dict[str, float] = {}
 
 
 def _rack_pin_load() -> dict:
@@ -14464,12 +14462,6 @@ def _rack_pin_save(data: dict) -> None:
     tmp.replace(RACK_PIN_PATH)
 
 
-def _rack_pin_hash(code: str, salt: str) -> str:
-    return hashlib.pbkdf2_hmac(
-        "sha256", code.encode("ascii"), bytes.fromhex(salt), 200_000
-    ).hex()
-
-
 def _rack_pin_device(device: str) -> dict:
     data = _rack_pin_load()
     expected = str(data.get("device_hash") or "")
@@ -14477,13 +14469,6 @@ def _rack_pin_device(device: str) -> dict:
     if not device or not expected or not hmac.compare_digest(expected, given):
         raise PermissionError("This screen is not paired with the rack panel.")
     return data
-
-
-def _rack_pin_digits(code: str) -> str:
-    code = str(code or "").strip()
-    if not re.fullmatch(r"[0-9]{6}", code):
-        raise ValueError("Enter a 6-digit code.")
-    return code
 
 
 def _rack_pin_assert_open(data: dict, now: float) -> None:
@@ -14510,62 +14495,40 @@ def _rack_pin_session(client_ip: str) -> str:
         sm_auth.send_portal_login_email(
             client_ip=client_ip or "",
             user=AUTH_USER,
-            method="rack-code",
+            method="rack-authenticator",
             smtp_send=_smtp_send_email,
         )
     except Exception:
         pass
     try:
-        send_portal_login_sms(client_ip=client_ip or "", method="rack-code")
+        send_portal_login_sms(client_ip=client_ip or "", method="rack-authenticator")
     except Exception:
         pass
     return session
 
 
 def rack_pin_request(payload: dict, client_ip: str = "") -> tuple[dict, str]:
-    """Handle rack code sign-in and setup. Returns (body, session token)."""
+    """Sign in the paired rack kiosk with an Authenticator code."""
     portal_lockdown_assert()
     action = str(payload.get("action") or "status")
     now = time.time()
     with _rack_pin_lock:
         data = _rack_pin_device(str(payload.get("device") or ""))
         if action == "status":
-            return {"ok": True, "configured": bool(data.get("pin_hash"))}, ""
+            return {"ok": True}, ""
+        if action != "login":
+            raise ValueError("Unknown rack sign-in action.")
         _rack_pin_assert_open(data, now)
-        code = _rack_pin_digits(payload.get("code"))
-        if action == "login":
-            salt = str(data.get("salt") or "")
-            expected = str(data.get("pin_hash") or "")
-            if not salt or not expected:
-                raise ValueError("Set up a rack code first.")
-            if not hmac.compare_digest(expected, _rack_pin_hash(code, salt)):
-                _rack_pin_fail(data, now)
-                _rack_pin_assert_open(data, now)
-                left = RACK_PIN_MAX_FAILS - int(data.get("fails") or 0)
-                raise ValueError(f"Wrong code. {left} tries left.")
-            data.update(fails=0, lock_rounds=0, locked_until=0)
-            _rack_pin_save(data)
-        elif action == "authorize":
-            if not _verify_any_enroll_totp(code, purpose="rack-pin-setup"):
-                _rack_pin_fail(data, now)
-                _rack_pin_assert_open(data, now)
-                raise ValueError("Incorrect or already-used Authenticator code.")
-            data.update(fails=0, lock_rounds=0, locked_until=0)
-            _rack_pin_save(data)
-            _rack_pin_setup.clear()
-            token = secrets.token_urlsafe(24)
-            _rack_pin_setup[token] = now + RACK_PIN_SETUP_TTL
-            return {"ok": True, "setup_token": token}, ""
-        elif action == "set":
-            token = str(payload.get("setup_token") or "")
-            if _rack_pin_setup.pop(token, 0) <= now:
-                raise ValueError("Setup expired. Enter a new Authenticator code.")
-            salt = secrets.token_hex(16)
-            data.update(salt=salt, pin_hash=_rack_pin_hash(code, salt),
-                        fails=0, lock_rounds=0, locked_until=0)
-            _rack_pin_save(data)
-        else:
-            raise ValueError("Unknown rack code action.")
+        code = str(payload.get("code") or "").strip()
+        if not re.fullmatch(r"[0-9]{6}", code):
+            raise ValueError("Enter a 6-digit code.")
+        if not _verify_any_enroll_totp(code, purpose="portal-login"):
+            _rack_pin_fail(data, now)
+            _rack_pin_assert_open(data, now)
+            left = RACK_PIN_MAX_FAILS - int(data.get("fails") or 0)
+            raise ValueError(f"Incorrect or already-used code. {left} tries left.")
+        data.update(fails=0, lock_rounds=0, locked_until=0)
+        _rack_pin_save(data)
     return {"ok": True}, _rack_pin_session(client_ip)
 
 

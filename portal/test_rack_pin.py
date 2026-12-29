@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rack display 6-digit code sign-in."""
+"""Rack display Authenticator-code sign-in."""
 from __future__ import annotations
 
 import hashlib
@@ -27,14 +27,9 @@ class TestRackPin(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         self.addCleanup(self._tmpdir.cleanup)
-        server._rack_pin_setup.clear()
 
     def call(self, action, device="kiosk", **extra):
         return server.rack_pin_request({"action": action, "device": device, **extra})
-
-    def configure(self, code="246810"):
-        body, _ = self.call("authorize", code="111111")
-        return self.call("set", code=code, setup_token=body["setup_token"])
 
     def test_unpaired_device_rejected(self) -> None:
         with self.assertRaises(PermissionError):
@@ -42,28 +37,24 @@ class TestRackPin(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.call("status", device="")
 
-    def test_setup_then_login(self) -> None:
-        self.assertFalse(self.call("status")[0]["configured"])
-        self.assertEqual(self.configure()[1], "session")
-        self.assertTrue(self.call("status")[0]["configured"])
-        self.assertEqual(self.call("login", code="246810")[1], "session")
-        self.assertNotIn("246810", server.RACK_PIN_PATH.read_text())
+    def test_login_with_authenticator_code(self) -> None:
+        self.assertTrue(self.call("status")[0]["ok"])
+        self.assertEqual(self.call("login", code="111111")[1], "session")
 
-    def test_set_requires_setup_token(self) -> None:
+    def test_unknown_action_rejected(self) -> None:
         with self.assertRaises(ValueError):
-            self.call("set", code="246810", setup_token="nope")
+            self.call("set", code="111111")
 
     def test_rejects_non_six_digit(self) -> None:
         with self.assertRaises(ValueError):
             self.call("login", code="12345")
 
     def test_lockout_after_wrong_codes(self) -> None:
-        self.configure()
         for _ in range(server.RACK_PIN_MAX_FAILS):
             with self.assertRaises(ValueError):
                 self.call("login", code="000000")
         with self.assertRaisesRegex(ValueError, "Too many wrong codes"):
-            self.call("login", code="246810")
+            self.call("login", code="111111")
 
 
 if __name__ == "__main__":

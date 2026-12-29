@@ -168,7 +168,7 @@ onboard >/tmp/onboard.log 2>&1 &
 while ! curl -4 -fsS --max-time 5 -o /dev/null https://portal.vpstruelord.com/rack; do
   sleep 3
 done
-# The device token pairs this kiosk with the portal's 6-digit rack code.
+# The device token pairs this kiosk with the portal's rack sign-in.
 device="$(cat /home/rack/.config/rack-device 2>/dev/null || true)"
 chromium --kiosk --start-fullscreen --window-position=0,0 --window-size="$size" \
   --noerrdialogs --disable-session-crashed-bubble \
