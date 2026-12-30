@@ -136,10 +136,12 @@ OVPN_CLIENT_DIR = Path(os.environ.get("OVPN_CLIENT_DIR", "/opt/openvpn/clients")
 OVPN_FLINT_NAME = os.environ.get("OVPN_FLINT_NAME", "flint.ovpn")
 OVPN_PHONE_NAME = os.environ.get("OVPN_PHONE_NAME", "james-iphone.ovpn")
 OVPN_WINDOWS_NAME = os.environ.get("OVPN_WINDOWS_NAME", "windows.ovpn")
+OVPN_RACK_NAME = os.environ.get("OVPN_RACK_NAME", "rack.ovpn")
 # Optional shared-secret download link (works without portal login / for Caddy
 # public path allow). Empty = token downloads disabled.
 OVPN_WINDOWS_DL_TOKEN = os.environ.get("OVPN_WINDOWS_DL_TOKEN", "").strip()
 OVPN_PHONE_DL_TOKEN = os.environ.get("OVPN_PHONE_DL_TOKEN", "").strip()
+OVPN_RACK_DL_TOKEN = os.environ.get("OVPN_RACK_DL_TOKEN", "").strip()
 OVPN_SCRIPTS_DIR = Path(os.environ.get("OVPN_SCRIPTS_DIR", "/opt/openvpn/scripts"))
 OVPN_ALLOW_SSH_SCRIPT = os.environ.get(
     "OVPN_ALLOW_SSH_SCRIPT", "flint-allow-vpn-ssh.sh"
@@ -6385,7 +6387,8 @@ def serialize_hookups_caddy(rules: list[dict]) -> str:
             # Public OpenVPN profile downloads (token enforced in portal app)
             lines.append(
                 "\t@ovpn_public_dl path /api/openvpn/windows /download/windows.ovpn "
-                "/api/openvpn/phone /download/james-iphone.ovpn"
+                "/api/openvpn/phone /download/james-iphone.ovpn "
+                "/api/openvpn/rack /download/rack.ovpn"
             )
             lines.append("\thandle @ovpn_public_dl {")
             lines.append(f"\t\treverse_proxy {r['target_host']}:{r['target_port']} {{")
@@ -22892,6 +22895,8 @@ class Handler(BaseHTTPRequestHandler):
             "/download/windows.ovpn",
             "/api/openvpn/phone",
             "/download/james-iphone.ovpn",
+            "/api/openvpn/rack",
+            "/download/rack.ovpn",
         ):
             pass  # public OpenVPN downloads (token checked below)
         elif path in ("/claim", "/claim/", "/claim/api", "/api/plex/claim"):
@@ -23720,6 +23725,41 @@ document.getElementById('f').onsubmit = async (e) => {
 
                 body = load_openvpn_client_conf(OVPN_PHONE_NAME)
                 name = "james-iphone.ovpn"
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-openvpn-profile")
+                self.send_header(
+                    "Content-Disposition",
+                    f"attachment; filename=\"{name}\"; filename*=UTF-8''{quote(name)}",
+                )
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(body)
+            except Exception as exc:
+                self._json(404, {"ok": False, "error": str(exc)})
+            return
+        if path in (
+            "/api/openvpn/rack",
+            "/download/rack.ovpn",
+        ):
+            # Allow either portal login OR shared download token (public Caddy path).
+            import hmac
+
+            qs = parse_qs(urlparse(self.path).query)
+            token = (qs.get("t") or qs.get("token") or [""])[0].strip()
+            token_ok = bool(
+                OVPN_RACK_DL_TOKEN
+                and token
+                and hmac.compare_digest(token, OVPN_RACK_DL_TOKEN)
+            )
+            if not token_ok and not self._require_auth(api=True):
+                return
+            try:
+                from urllib.parse import quote
+
+                body = load_openvpn_client_conf(OVPN_RACK_NAME)
+                name = "rack.ovpn"
                 self.send_response(200)
                 self.send_header("Content-Type", "application/x-openvpn-profile")
                 self.send_header(
