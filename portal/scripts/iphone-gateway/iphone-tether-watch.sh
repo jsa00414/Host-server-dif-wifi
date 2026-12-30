@@ -94,16 +94,43 @@ prefer_lan() {
     ip route del default via "$gw" dev "$iface" metric 10 2>/dev/null || true
     ip route del default via "$gw" dev "$iface" 2>/dev/null || true
   fi
+  clear_vpn
   ip route del default via "$LAN_GW" dev "$LAN_IF" metric 200 2>/dev/null || true
   ip route replace default via "$LAN_GW" dev "$LAN_IF" onlink
   log "default back via $LAN_GW dev $LAN_IF"
+}
+
+# The phone link can be up while the phone itself has no internet.
+# The OpenVPN tunnel to the VPS still carries traffic in that case.
+usb_online() {
+  local iface
+  iface=$(cat "$DIR/iface" 2>/dev/null || true)
+  [ -n "$iface" ] || return 1
+  ping -c 1 -W 2 -I "$iface" 1.1.1.1 >/dev/null 2>&1
+}
+
+vpn_ready() {
+  ip -4 addr show dev tun0 2>/dev/null | grep -q 'inet 10\.9\.0\.20' || return 1
+  ping -c 1 -W 2 -I tun0 10.9.0.1 >/dev/null 2>&1
+}
+
+prefer_vpn() {
+  ip route replace default via 10.9.0.1 dev tun0 metric 5
+  iptables -t nat -C POSTROUTING -s 192.168.8.0/24 -o tun0 -j MASQUERADE 2>/dev/null ||
+    iptables -t nat -A POSTROUTING -s 192.168.8.0/24 -o tun0 -j MASQUERADE
+  log "default via VPN (phone link has no internet)"
+}
+
+clear_vpn() {
+  ip route del default via 10.9.0.1 dev tun0 metric 5 2>/dev/null || true
+  iptables -t nat -D POSTROUTING -s 192.168.8.0/24 -o tun0 -j MASQUERADE 2>/dev/null || true
 }
 
 read_state
 if lan_up; then
   up=$((up + 1))
   down=0
-  if [ "$mode" = "usb" ] && [ "$up" -ge "$OK_NEED" ]; then
+  if [ "$mode" != "lan" ] && [ "$up" -ge "$OK_NEED" ]; then
     prefer_lan
     mode=lan
   fi
@@ -120,6 +147,24 @@ if [ "$down" -lt "$FAIL_NEED" ]; then
 fi
 
 now=$(date +%s)
+if usb_ready && usb_online; then
+  clear_vpn
+  prefer_usb
+  mode=usb
+  write_state
+  exit 0
+fi
+
+if vpn_ready; then
+  if usb_ready; then
+    prefer_usb
+  fi
+  prefer_vpn
+  mode=vpn
+  write_state
+  exit 0
+fi
+
 if usb_ready && [ "$mode" = "usb" ]; then
   prefer_usb
   write_state

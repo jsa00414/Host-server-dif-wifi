@@ -96,6 +96,32 @@ UNIT
 systemctl daemon-reload
 systemctl enable --now rack-dns-forward.service rack-resolv.service rack-hosts.service
 
+# When the home router is down, send this VM through the Proxmox host.
+install -m 755 "$(cd "$(dirname "$0")" && pwd)/rack-wan-failover.sh" /usr/local/sbin/rack-wan-failover.sh
+cat >/etc/systemd/system/rack-wan-failover.service <<'UNIT'
+[Unit]
+Description=Use the Proxmox host as gateway when the home router is down
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/rack-wan-failover.sh
+UNIT
+cat >/etc/systemd/system/rack-wan-failover.timer <<'UNIT'
+[Unit]
+Description=Check the rack display gateway
+
+[Timer]
+OnBootSec=20
+OnUnitActiveSec=15s
+AccuracySec=2
+
+[Install]
+WantedBy=timers.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now rack-wan-failover.timer
+
 apt-get update
 apt-get install -y --no-install-recommends \
   qemu-guest-agent \
