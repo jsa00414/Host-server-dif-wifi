@@ -18,7 +18,7 @@ REDIRECT="${OVPN_REDIRECT_GATEWAY:-}"
 
 # Default: phone/laptop clients get full tunnel; site routers (flint) do not.
 if [ -z "$REDIRECT" ]; then
-  if [ "$NAME" = "flint" ]; then
+  if [ "$NAME" = "flint" ] || [ "$NAME" = "rack" ]; then
     REDIRECT=0
   else
     REDIRECT=1

@@ -5,6 +5,7 @@ A separate Russian-proxy path is documented in [RU-PROXY.md](RU-PROXY.md). It us
 Server lives on the VPS at `/opt/openvpn`. Clients:
 
 - Flint site-to-site: `flint.ovpn` / `GL-MT6000.ovpn` (no full-tunnel) — VIP `10.9.0.2`
+- Rack router site-to-site: `rack.ovpn` (no full-tunnel) — VIP `10.9.0.21`. Download: https://portal.vpstruelord.com/api/openvpn/clients/rack
 - Phone: `james-iphone.ovpn` (full tunnel) — VIP `10.9.0.3`
 - Windows PC: `windows.ovpn` (full tunnel) — VIP `10.9.0.10`
 

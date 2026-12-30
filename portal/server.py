@@ -219,7 +219,7 @@ def create_openvpn_client(name: str, redirect_gateway: bool = True) -> dict:
     name = _ovpn_validate_name(name)
     if not OVPN_CREATE_SCRIPT.is_file():
         raise RuntimeError(f"missing create script {OVPN_CREATE_SCRIPT}")
-    redirect = "1" if redirect_gateway and name.lower() != "flint" else "0"
+    redirect = "1" if redirect_gateway and name.lower() not in {"flint", "rack"} else "0"
     proc = subprocess.run(
         ["bash", str(OVPN_CREATE_SCRIPT), name, redirect],
         capture_output=True,
