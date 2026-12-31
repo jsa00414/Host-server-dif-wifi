@@ -151,7 +151,6 @@
     .kvm-stage { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; background: #040709; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
     .kvm-stage img, .kvm-stage canvas { position: absolute; inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); object-fit: contain; image-rendering: auto; }
     .kvm-stage .empty { color: var(--muted); text-align: center; padding: 24px; font-size: 1.15rem; }
-    .kvm-stage .fps { position: absolute; right: 14px; bottom: 12px; color: rgba(232,238,244,.72); font-size: .85rem; letter-spacing: .02em; }
     .pick { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 200px; align-content: start; gap: 16px; }
     .pick button { text-align: left; padding: 22px; background: var(--panel); border-radius: 20px; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
     .pick svg { width: 40px; height: 40px; margin-bottom: auto; stroke: var(--led); fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -259,7 +258,6 @@
         <img id="kvmImage" alt="KVM screen" hidden />
         <canvas id="kvmCanvas" hidden></canvas>
         <div class="empty" id="kvmEmpty">Opening KVM…</div>
-        <div class="fps" id="kvmFps" hidden></div>
       </div>
     </section>
 
@@ -657,7 +655,7 @@
       $("tabClock").textContent = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M/, "");
       $("tabDate").textContent = now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
     }
-    const kvm = { timer: 0, busy: false, frame: 0, loading: false, abort: null, decoder: null, frames: 0, fpsAt: 0, hide: 0, lastTap: 0 };
+    const kvm = { timer: 0, busy: false, frame: 0, loading: false, abort: null, decoder: null, hide: 0, lastTap: 0 };
     const KVM_EDGE = 56;
     const KVM_DOUBLE_TAP_MS = 450;
     const KVM_HIDE_MS = 4000;
@@ -714,7 +712,6 @@
       }
       kvm.decoder = null;
       $("kvmCanvas").hidden = true;
-      $("kvmFps").hidden = true;
     }
     function renderKvm(data) {
       const root = $("kvmPorts");
@@ -798,11 +795,8 @@
       const canvas = $("kvmCanvas");
       const ctx = canvas.getContext("2d");
       const empty = $("kvmEmpty");
-      const fpsEl = $("kvmFps");
       const abort = new AbortController();
       kvm.abort = abort;
-      kvm.frames = 0;
-      kvm.fpsAt = performance.now();
       let sps = null;
       let pps = null;
       let ready = false;
@@ -819,14 +813,6 @@
           canvas.hidden = false;
           $("kvmImage").hidden = true;
           empty.hidden = true;
-          kvm.frames += 1;
-          const now = performance.now();
-          if (now - kvm.fpsAt >= 1000) {
-            fpsEl.hidden = false;
-            fpsEl.textContent = Math.round(kvm.frames * 1000 / (now - kvm.fpsAt)) + " fps";
-            kvm.frames = 0;
-            kvm.fpsAt = now;
-          }
         },
         error() {
           if (state.view === "viewer" && kvm.abort === abort) loadKvmFrame();
@@ -928,7 +914,6 @@
       $("kvmEmpty").textContent = "Switching…";
       $("kvmImage").hidden = true;
       $("kvmCanvas").hidden = true;
-      $("kvmFps").hidden = true;
       try {
         const res = await fetch("/api/rack/kvm", {
           method: "POST",
