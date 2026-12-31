@@ -57,4 +57,9 @@ if [ "${common_name:-}" = "flint" ]; then
   prefer_ovpn_lan_routes
   push_flint_lan_allow
 fi
+# The rack router uses the same LAN numbering as Flint, so only the KVM
+# address is reached through the rack VPN client.
+if [ "${common_name:-}" = "rack" ]; then
+  ip route replace 192.168.8.131/32 via 10.9.0.21 dev tun0
+fi
 exit 0
