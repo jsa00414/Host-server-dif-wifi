@@ -115,7 +115,7 @@
     .kvm-ports button.on { border-color: rgba(61,222,160,.55); background: rgba(61,222,160,.12); }
     .kvm-ports strong { display: block; font-size: 1.15rem; }
     .kvm-stage { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; background: #040709; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
-    .kvm-stage img { position: absolute; inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); object-fit: contain; }
+    .kvm-stage img { position: absolute; inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); object-fit: contain; image-rendering: auto; }
     .kvm-stage .empty { color: var(--muted); text-align: center; padding: 24px; font-size: 1.15rem; }
     .pick { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 200px; align-content: start; gap: 16px; }
     .pick button { text-align: left; padding: 22px; background: var(--panel); border-radius: 20px; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
@@ -618,10 +618,12 @@
       $("tabClock").textContent = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M/, "");
       $("tabDate").textContent = now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
     }
-    const kvm = { timer: 0, busy: false };
+    const kvm = { timer: 0, busy: false, frame: 0, loading: false };
     function stopKvm() {
       clearInterval(kvm.timer);
+      clearTimeout(kvm.frame);
       kvm.timer = 0;
+      kvm.loading = false;
     }
     function renderKvm(data) {
       const root = $("kvmPorts");
@@ -646,7 +648,7 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || "KVM unavailable");
         renderKvm(data);
-        if (loadScreen !== false) loadKvmFrame();
+        if (loadScreen) loadKvmFrame();
       } catch (ex) {
         $("kvmImage").hidden = true;
         $("kvmEmpty").hidden = false;
@@ -654,14 +656,22 @@
       }
     }
     function loadKvmFrame() {
-      if (state.view !== "viewer") return;
+      if (state.view !== "viewer" || kvm.loading) return;
+      kvm.loading = true;
       const img = $("kvmImage");
       const empty = $("kvmEmpty");
       const next = new Image();
+      const again = (delay) => {
+        kvm.loading = false;
+        if (state.view !== "viewer") return;
+        clearTimeout(kvm.frame);
+        kvm.frame = setTimeout(loadKvmFrame, delay);
+      };
       next.onload = () => {
         img.src = next.src;
         img.hidden = false;
         empty.hidden = true;
+        again(40);
       };
       next.onerror = async () => {
         img.hidden = true;
@@ -673,6 +683,7 @@
         } catch (_) {
           empty.textContent = "No signal";
         }
+        again(700);
       };
       next.src = "/api/rack/kvm/screen?t=" + Date.now();
     }
@@ -701,7 +712,7 @@
     function startKvm() {
       stopKvm();
       refreshKvm(true);
-      kvm.timer = setInterval(() => refreshKvm(true), 2000);
+      kvm.timer = setInterval(() => refreshKvm(false), 2000);
     }
     function closeViewer() {
       state.viewing = 0;

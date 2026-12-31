@@ -10841,7 +10841,10 @@ def rack_kvm_switch(port: int) -> dict:
 def rack_kvm_screen() -> bytes:
     with _rack_kvm_lock:
         _rack_kvm_ensure_stream()
-        status, ctype, raw = _rack_kvm_call("/api/streamer/snapshot?preview=1&preview_quality=70", timeout=8)
+        status, ctype, raw = _rack_kvm_call(
+            "/api/streamer/snapshot?preview=1&preview_max_width=1280&preview_quality=92",
+            timeout=8,
+        )
     if status != 200 or not raw.startswith(b"\xff\xd8"):
         raise RuntimeError("No signal on this KVM port")
     return raw
