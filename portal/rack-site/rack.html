@@ -110,6 +110,32 @@
     .svc.up i { background: var(--led); box-shadow: 0 0 8px rgba(61,222,160,.7); }
 
     #pickView { display: flex; flex-direction: column; gap: 12px; }
+    body.kvm-live header {
+      position: fixed; left: 0; right: 0; top: 0; z-index: 7;
+      background: #0c1116;
+      transition: transform .22s ease, opacity .22s ease;
+    }
+    body.kvm-live .kvm-ports {
+      position: fixed; left: 20px; right: 20px; top: 84px; z-index: 7;
+      transition: transform .22s ease, opacity .22s ease;
+    }
+    body.kvm-live.kvm-top-hidden header {
+      transform: translateY(calc(-100% - 8px)); opacity: 0; pointer-events: none;
+    }
+    body.kvm-live.kvm-top-hidden .kvm-ports {
+      transform: translateY(calc(-100% - 96px)); opacity: 0; pointer-events: none;
+    }
+    body.kvm-live main { padding: 8px 8px 28px; }
+    body.kvm-live .kvm-stage { border-radius: 12px; }
+    .kvm-top-edge {
+      display: none; position: fixed; left: 0; right: 0; top: 0; height: 28px;
+      z-index: 8; cursor: pointer; touch-action: none; background: transparent;
+    }
+    .kvm-top-edge::after {
+      content: ""; position: absolute; left: 50%; top: 5px; width: 120px; height: 5px;
+      margin-left: -60px; border-radius: 99px; background: rgba(200, 215, 208, .45);
+    }
+    body.kvm-live.kvm-top-hidden .kvm-top-edge { display: block; }
     .kvm-ports { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
     .kvm-ports button { min-height: 72px; text-align: left; padding: 12px 16px; background: var(--panel); }
     .kvm-ports button.on { border-color: rgba(61,222,160,.55); background: rgba(61,222,160,.12); }
@@ -165,6 +191,7 @@
   </style>
 </head>
 <body>
+  <div class="kvm-top-edge" id="kvmTopEdge" aria-hidden="true"></div>
   <header>
     <div class="brand">
       <button type="button" id="menuBtn" class="hidden" aria-label="Back to home">‹ Home</button>
@@ -441,6 +468,7 @@
       $("title").textContent = titles[name] || "Server rack";
       if (name === "viewer") startKvm();
       else stopKvm();
+      setKvmChrome(name === "viewer");
       if (name === "machines") renderVms();
     }
     function renderPicker() {
@@ -621,7 +649,51 @@
       $("tabClock").textContent = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M/, "");
       $("tabDate").textContent = now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
     }
-    const kvm = { timer: 0, busy: false, frame: 0, loading: false, abort: null, decoder: null, frames: 0, fpsAt: 0 };
+    const kvm = { timer: 0, busy: false, frame: 0, loading: false, abort: null, decoder: null, frames: 0, fpsAt: 0, hide: 0, lastTap: 0 };
+    const KVM_EDGE = 56;
+    const KVM_DOUBLE_TAP_MS = 450;
+    const KVM_HIDE_MS = 4000;
+    function hideKvmTop() {
+      clearTimeout(kvm.hide);
+      kvm.hide = 0;
+      if (state.view === "viewer") document.body.classList.add("kvm-top-hidden");
+    }
+    function showKvmTop() {
+      document.body.classList.remove("kvm-top-hidden");
+      clearTimeout(kvm.hide);
+      kvm.hide = setTimeout(hideKvmTop, KVM_HIDE_MS);
+    }
+    function setKvmChrome(on) {
+      document.body.classList.toggle("kvm-live", on);
+      clearTimeout(kvm.hide);
+      kvm.hide = 0;
+      kvm.lastTap = 0;
+      if (on) hideKvmTop();
+      else document.body.classList.remove("kvm-top-hidden");
+    }
+    function kvmTopTap(e) {
+      if (state.view !== "viewer") return;
+      const header = document.querySelector("body > header");
+      const ports = $("kvmPorts");
+      const path = e.composedPath();
+      if (!document.body.classList.contains("kvm-top-hidden")) {
+        if (path.includes(header) || path.includes(ports)) showKvmTop();
+        else hideKvmTop();
+        return;
+      }
+      if (e.clientY > KVM_EDGE) {
+        kvm.lastTap = 0;
+        return;
+      }
+      const now = Date.now();
+      if (now - kvm.lastTap < KVM_DOUBLE_TAP_MS) {
+        kvm.lastTap = 0;
+        showKvmTop();
+      } else {
+        kvm.lastTap = now;
+      }
+    }
+    document.addEventListener("pointerdown", kvmTopTap, true);
     function stopKvm() {
       clearInterval(kvm.timer);
       clearTimeout(kvm.frame);
