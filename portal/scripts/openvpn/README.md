@@ -5,7 +5,7 @@ A separate Russian-proxy path is documented in [RU-PROXY.md](RU-PROXY.md). It us
 Server lives on the VPS at `/opt/openvpn`. Clients:
 
 - Flint site-to-site: `flint.ovpn` / `GL-MT6000.ovpn` (no full-tunnel) — VIP `10.9.0.2`
-- Rack router site-to-site: `rack.ovpn` (no full-tunnel) — VIP `10.9.0.21`. Download with the portal login, or with the `OVPN_RACK_DL_TOKEN` link at `/api/openvpn/rack?t=…`.
+- Rack router site-to-site: `rack.ovpn` (no full-tunnel) — VIP `10.9.0.21`. Download with the portal login, or with the `OVPN_RACK_DL_TOKEN` link at `/api/openvpn/rack?t=…`. The rack LAN uses the same `192.168.8.0/24` numbering as Flint, so the VPS reaches the KVM (`192.168.8.131`), Proxmox (`192.168.8.162`), and rack display (`192.168.8.195`) through this client.
 - Phone: `james-iphone.ovpn` (full tunnel) — VIP `10.9.0.3`
 - Windows PC: `windows.ovpn` (full tunnel) — VIP `10.9.0.10`
 
