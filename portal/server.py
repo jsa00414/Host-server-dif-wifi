@@ -18,6 +18,8 @@ import re
 import secrets
 import shlex
 import shutil
+import socket
+import ssl
 import subprocess
 import syslog
 import tempfile
@@ -28,6 +30,8 @@ from concurrent.futures import ThreadPoolExecutor
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import urllib.parse
+import urllib.request
 from urllib.parse import parse_qs, urlparse, urljoin
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError, URLError
@@ -142,6 +146,11 @@ OVPN_RACK_NAME = os.environ.get("OVPN_RACK_NAME", "rack.ovpn")
 OVPN_WINDOWS_DL_TOKEN = os.environ.get("OVPN_WINDOWS_DL_TOKEN", "").strip()
 OVPN_PHONE_DL_TOKEN = os.environ.get("OVPN_PHONE_DL_TOKEN", "").strip()
 OVPN_RACK_DL_TOKEN = os.environ.get("OVPN_RACK_DL_TOKEN", "").strip()
+RACK_KVM_HOST = os.environ.get("RACK_KVM_HOST", "192.168.8.131").strip() or "192.168.8.131"
+RACK_KVM_PASSWORD = os.environ.get("RACK_KVM_PASSWORD", "").strip()
+_rack_kvm_lock = threading.Lock()
+_rack_kvm_token = ""
+_rack_kvm_stream = None
 OVPN_SCRIPTS_DIR = Path(os.environ.get("OVPN_SCRIPTS_DIR", "/opt/openvpn/scripts"))
 OVPN_ALLOW_SSH_SCRIPT = os.environ.get(
     "OVPN_ALLOW_SSH_SCRIPT", "flint-allow-vpn-ssh.sh"
@@ -10679,6 +10688,163 @@ def rack_status() -> dict:
         "vps": vps,
         "proxmox": proxmox,
     }
+
+
+def _rack_kvm_ssl() -> ssl.SSLContext:
+    ctx = ssl._create_unverified_context()
+    return ctx
+
+
+def _rack_kvm_login() -> str:
+    global _rack_kvm_token
+    if not RACK_KVM_PASSWORD:
+        raise RuntimeError("KVM password is not set")
+    body = urllib.parse.urlencode({"user": "admin", "passwd": RACK_KVM_PASSWORD}).encode()
+    req = urllib.request.Request(
+        f"https://{RACK_KVM_HOST}/api/auth/login",
+        data=body,
+        method="POST",
+    )
+    with urllib.request.urlopen(req, context=_rack_kvm_ssl(), timeout=8) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+    token = str(((payload.get("result") or {}).get("token")) or "")
+    if not token:
+        raise RuntimeError("KVM login failed")
+    _rack_kvm_token = token
+    return token
+
+
+def _rack_kvm_call(path: str, method: str = "GET", timeout: int = 8) -> tuple[int, str, bytes]:
+    token = _rack_kvm_token or _rack_kvm_login()
+    req = urllib.request.Request(
+        f"https://{RACK_KVM_HOST}{path}",
+        method=method,
+        headers={"Token": token},
+    )
+    try:
+        with urllib.request.urlopen(req, context=_rack_kvm_ssl(), timeout=timeout) as resp:
+            return resp.status, resp.headers.get("Content-Type") or "", resp.read()
+    except urllib.error.HTTPError as exc:
+        if exc.code != 401:
+            return exc.code, exc.headers.get("Content-Type") or "", exc.read()
+    token = _rack_kvm_login()
+    req = urllib.request.Request(
+        f"https://{RACK_KVM_HOST}{path}",
+        method=method,
+        headers={"Token": token},
+    )
+    try:
+        with urllib.request.urlopen(req, context=_rack_kvm_ssl(), timeout=timeout) as resp:
+            return resp.status, resp.headers.get("Content-Type") or "", resp.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.headers.get("Content-Type") or "", exc.read()
+
+
+def _rack_kvm_hold_stream(token: str) -> None:
+    """Keep the KVM streamer open so snapshots can be taken."""
+    global _rack_kvm_stream
+    raw = socket.create_connection((RACK_KVM_HOST, 443), 8)
+    sock = _rack_kvm_ssl().wrap_socket(raw, server_hostname=RACK_KVM_HOST)
+    key = base64.b64encode(os.urandom(16)).decode("ascii")
+    sock.sendall(
+        (
+            "GET /api/ws?stream=true HTTP/1.1\r\n"
+            f"Host: {RACK_KVM_HOST}\r\n"
+            "Upgrade: websocket\r\n"
+            "Connection: Upgrade\r\n"
+            f"Sec-WebSocket-Key: {key}\r\n"
+            "Sec-WebSocket-Version: 13\r\n"
+            f"Cookie: auth_token={token}\r\n"
+            f"Token: {token}\r\n"
+            "\r\n"
+        ).encode("ascii")
+    )
+    buf = b""
+    sock.settimeout(8)
+    while b"\r\n\r\n" not in buf:
+        chunk = sock.recv(4096)
+        if not chunk:
+            raise RuntimeError("KVM stream closed")
+        buf += chunk
+    if b" 101 " not in buf.split(b"\r\n", 1)[0]:
+        sock.close()
+        raise RuntimeError("KVM stream refused")
+    _rack_kvm_stream = sock
+    sock.settimeout(20)
+    try:
+        while _rack_kvm_stream is sock:
+            try:
+                if not sock.recv(65536):
+                    break
+            except socket.timeout:
+                continue
+    finally:
+        if _rack_kvm_stream is sock:
+            _rack_kvm_stream = None
+        try:
+            sock.close()
+        except OSError:
+            pass
+
+
+def _rack_kvm_ensure_stream() -> None:
+    global _rack_kvm_stream
+    if _rack_kvm_stream is not None:
+        return
+    token = _rack_kvm_token or _rack_kvm_login()
+    thread = threading.Thread(target=_rack_kvm_hold_stream, args=(token,), name="rack-kvm-stream", daemon=True)
+    thread.start()
+    deadline = time.time() + 8
+    while time.time() < deadline:
+        status, _, raw = _rack_kvm_call("/api/streamer")
+        if status == 200:
+            streamer = (json.loads(raw.decode("utf-8")).get("result") or {}).get("streamer")
+            if streamer:
+                return
+        time.sleep(0.3)
+    raise RuntimeError("KVM stream did not start")
+
+
+def rack_kvm_status() -> dict:
+    with _rack_kvm_lock:
+        status, _, raw = _rack_kvm_call("/api/switch")
+        if status != 200:
+            raise RuntimeError("KVM unavailable")
+        result = json.loads(raw.decode("utf-8")).get("result") or {}
+    summary = result.get("summary") or {}
+    links = ((result.get("video") or {}).get("links")) or []
+    ports = []
+    for index, port in enumerate((result.get("model") or {}).get("ports") or []):
+        name = str(port.get("name") or "").strip() or f"Port {index + 1}"
+        ports.append({
+            "port": index,
+            "name": name,
+            "signal": bool(links[index]) if index < len(links) else False,
+        })
+    return {
+        "ok": True,
+        "active": int(summary.get("active_port") or 0),
+        "ports": ports,
+    }
+
+
+def rack_kvm_switch(port: int) -> dict:
+    if port < 0 or port > 3:
+        raise ValueError("bad KVM port")
+    with _rack_kvm_lock:
+        status, _, raw = _rack_kvm_call(f"/api/switch/set_active?port={port}", method="POST", timeout=20)
+        if status != 200:
+            raise RuntimeError("Could not switch the KVM port")
+    return rack_kvm_status()
+
+
+def rack_kvm_screen() -> bytes:
+    with _rack_kvm_lock:
+        _rack_kvm_ensure_stream()
+        status, ctype, raw = _rack_kvm_call("/api/streamer/snapshot?preview=1&preview_quality=70", timeout=8)
+    if status != 200 or not raw.startswith(b"\xff\xd8"):
+        raise RuntimeError("No signal on this KVM port")
+    return raw
 
 
 def rack_vm_screen(vmid: int) -> bytes:
@@ -23054,6 +23220,28 @@ document.getElementById('f').onsubmit = async (e) => {
             except Exception as exc:
                 self._json(500, {"ok": False, "error": str(exc)[:240]})
             return
+        if path == "/api/rack/kvm":
+            if not self._require_auth(api=True):
+                return
+            try:
+                self._json(200, rack_kvm_status())
+            except Exception as exc:
+                self._json(502, {"ok": False, "error": str(exc)[:240]})
+            return
+        if path == "/api/rack/kvm/screen":
+            if not self._require_auth(api=True):
+                return
+            try:
+                jpeg = rack_kvm_screen()
+                self.send_response(200)
+                self.send_header("Content-Type", "image/jpeg")
+                self.send_header("Content-Length", str(len(jpeg)))
+                self.send_header("Cache-Control", "no-store")
+                self.end_headers()
+                self.wfile.write(jpeg)
+            except Exception as exc:
+                self._json(409, {"ok": False, "error": str(exc)[:240]})
+            return
         if path == "/api/rack/screen":
             if not self._require_auth(api=True):
                 return
@@ -25315,6 +25503,19 @@ document.getElementById('f').onsubmit = async (e) => {
                 self._json(200, {"ok": True, "token": token})
             except PermissionError as exc:
                 self._json(403, {"ok": False, "error": str(exc)})
+            except Exception as exc:
+                self._json(502, {"ok": False, "error": str(exc)[:240]})
+            return
+        if path == "/api/rack/kvm":
+            if not self._require_auth(api=True):
+                return
+            try:
+                payload = self._read_json()
+                if not isinstance(payload, dict):
+                    payload = {}
+                self._json(200, rack_kvm_switch(int(payload.get("port"))))
+            except ValueError as exc:
+                self._json(400, {"ok": False, "error": str(exc)})
             except Exception as exc:
                 self._json(502, {"ok": False, "error": str(exc)[:240]})
             return

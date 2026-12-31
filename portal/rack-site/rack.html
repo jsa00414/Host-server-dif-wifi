@@ -110,6 +110,13 @@
     .svc.up i { background: var(--led); box-shadow: 0 0 8px rgba(61,222,160,.7); }
 
     #pickView { display: flex; flex-direction: column; gap: 12px; }
+    .kvm-ports { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .kvm-ports button { min-height: 72px; text-align: left; padding: 12px 16px; background: var(--panel); }
+    .kvm-ports button.on { border-color: rgba(61,222,160,.55); background: rgba(61,222,160,.12); }
+    .kvm-ports strong { display: block; font-size: 1.15rem; }
+    .kvm-stage { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; background: #040709; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+    .kvm-stage img { position: absolute; inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); object-fit: contain; }
+    .kvm-stage .empty { color: var(--muted); text-align: center; padding: 24px; font-size: 1.15rem; }
     .pick { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 200px; align-content: start; gap: 16px; }
     .pick button { text-align: left; padding: 22px; background: var(--panel); border-radius: 20px; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
     .pick svg { width: 40px; height: 40px; margin-bottom: auto; stroke: var(--led); fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -210,9 +217,12 @@
       </div>
     </section>
 
-    <section class="hidden" id="pickView">
-      <div class="label">Running consoles</div>
-      <div class="pick" id="pickList"></div>
+    <section class="hidden kvm" id="pickView">
+      <div class="kvm-ports" id="kvmPorts"></div>
+      <div class="kvm-stage">
+        <img id="kvmImage" alt="KVM screen" hidden />
+        <div class="empty" id="kvmEmpty">Opening KVM…</div>
+      </div>
     </section>
 
     <section id="tabletView">
@@ -237,7 +247,7 @@
   <nav id="nav" aria-label="Rack navigation">
     <button type="button" data-nav="tablet"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
     <button type="button" data-nav="machines"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></svg>Machines</button>
-    <button type="button" data-nav="viewer"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg>Viewer</button>
+    <button type="button" data-nav="viewer"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg>KVM</button>
     <button type="button" data-nav="proxmox"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg>Proxmox</button>
     <button type="button" data-nav="manager"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Manager</button>
   </nav>
@@ -274,10 +284,10 @@
     })();
     const state = { proxmoxUi: "https://192.168.8.162:8006/", filter: "all", selected: 0, busy: 0, viewing: 0, view: "tablet", vms: [] };
     const screens = { 103: "HDMI rack screen", 105: "this display" };
-    const titles = { tablet: "Server rack", machines: "Machines", host: "Host", viewer: "VM viewer", browser: "Server rack" };
+    const titles = { tablet: "Server rack", machines: "Machines", host: "Host", viewer: "KVM", browser: "Server rack" };
     const apps = [
       { name: "Machines", icon: '<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/>', color: "#1f8f68", go: "machines" },
-      { name: "VM viewer", icon: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>', color: "#2b6f8f", go: "viewer" },
+      { name: "KVM", icon: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>', color: "#2b6f8f", go: "viewer" },
       { name: "Proxmox", icon: '<path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/>', color: "#e57000", go: "proxmox" },
       { name: "Server Manager", icon: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>', color: "#3d4b5c", go: "manager" },
       { name: "Search", mark: "G", color: "#3b6fe0", url: "https://www.google.com/webhp?igu=1" },
@@ -426,7 +436,8 @@
       $("menuBtn").classList.toggle("hidden", name === "tablet");
       $("mark").classList.toggle("hidden", name !== "tablet");
       $("title").textContent = titles[name] || "Server rack";
-      if (name === "viewer") renderPicker();
+      if (name === "viewer") startKvm();
+      else stopKvm();
       if (name === "machines") renderVms();
     }
     function renderPicker() {
@@ -598,7 +609,7 @@
       $("tabVms").textContent = pve.ok ? running + " of " + state.vms.length + " running" : "—";
       renderVps(data.vps || {});
       renderVms();
-      if (state.view === "viewer") renderPicker();
+      if (state.view === "viewer") refreshKvm(false);
       if (manual) toast("Rack refreshed");
     }
     function tick() {
@@ -606,6 +617,91 @@
       $("clock").textContent = now.toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
       $("tabClock").textContent = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M/, "");
       $("tabDate").textContent = now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+    }
+    const kvm = { timer: 0, busy: false };
+    function stopKvm() {
+      clearInterval(kvm.timer);
+      kvm.timer = 0;
+    }
+    function renderKvm(data) {
+      const root = $("kvmPorts");
+      root.innerHTML = "";
+      for (const port of data.ports || []) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = port.port === data.active ? "on" : "";
+        btn.innerHTML = "<strong></strong><span class='muted'></span>";
+        btn.querySelector("strong").textContent = port.name;
+        btn.querySelector("span").textContent = port.port === data.active
+          ? (port.signal ? "On screen" : "No signal")
+          : (port.signal ? "Signal" : "No signal");
+        btn.addEventListener("click", () => switchKvm(port.port));
+        root.appendChild(btn);
+      }
+    }
+    async function refreshKvm(loadScreen) {
+      try {
+        const res = await fetch("/api/rack/kvm", { credentials: "include" });
+        if (res.status === 401) { location.href = loginUrl; return; }
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "KVM unavailable");
+        renderKvm(data);
+        if (loadScreen !== false) loadKvmFrame();
+      } catch (ex) {
+        $("kvmImage").hidden = true;
+        $("kvmEmpty").hidden = false;
+        $("kvmEmpty").textContent = ex.message || "KVM unavailable";
+      }
+    }
+    function loadKvmFrame() {
+      if (state.view !== "viewer") return;
+      const img = $("kvmImage");
+      const empty = $("kvmEmpty");
+      const next = new Image();
+      next.onload = () => {
+        img.src = next.src;
+        img.hidden = false;
+        empty.hidden = true;
+      };
+      next.onerror = async () => {
+        img.hidden = true;
+        empty.hidden = false;
+        try {
+          const res = await fetch("/api/rack/kvm/screen", { credentials: "include" });
+          const data = await res.json().catch(() => ({}));
+          empty.textContent = data.error || "No signal";
+        } catch (_) {
+          empty.textContent = "No signal";
+        }
+      };
+      next.src = "/api/rack/kvm/screen?t=" + Date.now();
+    }
+    async function switchKvm(port) {
+      if (kvm.busy) return;
+      kvm.busy = true;
+      $("kvmEmpty").hidden = false;
+      $("kvmEmpty").textContent = "Switching…";
+      $("kvmImage").hidden = true;
+      try {
+        const res = await fetch("/api/rack/kvm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ port }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Could not switch port");
+        renderKvm(data);
+        loadKvmFrame();
+      } catch (ex) {
+        $("kvmEmpty").textContent = ex.message || "Could not switch port";
+      }
+      kvm.busy = false;
+    }
+    function startKvm() {
+      stopKvm();
+      refreshKvm(true);
+      kvm.timer = setInterval(() => refreshKvm(true), 2000);
     }
     function closeViewer() {
       state.viewing = 0;

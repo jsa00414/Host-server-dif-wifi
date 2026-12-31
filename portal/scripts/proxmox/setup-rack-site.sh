@@ -102,7 +102,7 @@ server {
     proxy_set_header Content-Length "";
   }
 
-  location ~ ^/api/rack/(pin|status|screen|vm|proxmox|plex|handoff)\$ {
+  location ~ ^/api/rack/(pin|status|screen|vm|proxmox|plex|handoff|kvm|kvm/screen)\$ {
     include $DIR/upstream.conf;
   }
   location = /logout { include $DIR/upstream.conf; }
