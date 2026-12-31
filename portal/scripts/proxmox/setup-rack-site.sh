@@ -19,7 +19,7 @@ ROOT=/var/www/rack-site
 
 [[ "$(id -u)" -eq 0 ]] || { echo "run as root" >&2; exit 1; }
 [[ -f "$CA_DIR/local-ca.key" ]] || { echo "run setup-rack-proxmox.sh first" >&2; exit 1; }
-for f in "$SRC/login.html" "$SRC/rack.html" "$SRC/rack-dock.js"; do
+for f in "$SRC/login.html" "$SRC/rack.html" "$SRC/rack-dock.js" "$here/rack-router-proxy.py"; do
   [[ -f "$f" ]] || { echo "missing $f" >&2; exit 1; }
 done
 
@@ -39,6 +39,7 @@ if [[ ! -f "$DIR/site.crt" ]]; then
 fi
 
 grep -q " $HOST\$" /etc/hosts || printf '127.0.0.1 %s\n' "$HOST" >>/etc/hosts
+grep -q " router.internal\$" /etc/hosts || printf '127.0.0.1 router.internal\n' >>/etc/hosts
 cat >/etc/systemd/system/rack-site-hosts.service <<UNIT
 [Unit]
 Description=Point the local rack site at this VM
@@ -46,7 +47,7 @@ After=cloud-init.service rack-hosts.service
 
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'grep -q " $HOST\$" /etc/hosts || printf "127.0.0.1 $HOST\\n" >>/etc/hosts'
+ExecStart=/bin/sh -c 'grep -q " $HOST\$" /etc/hosts || printf "127.0.0.1 $HOST\\n" >>/etc/hosts; grep -q " router.internal\$" /etc/hosts || printf "127.0.0.1 router.internal\\n" >>/etc/hosts'
 RemainAfterExit=yes
 
 [Install]
@@ -114,6 +115,64 @@ server {
   }
   location = /logout { include $DIR/upstream.conf; }
   location / { return 404; }
+}
+EOF
+
+install -m 755 "$here/rack-router-proxy.py" /usr/local/lib/rack-router-proxy.py
+cat >/etc/systemd/system/rack-router-proxy.service <<'UNIT'
+[Unit]
+Description=Fetch the rack router admin page for the display
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/local/lib/rack-router-proxy.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now rack-router-proxy.service
+systemctl restart rack-router-proxy.service
+
+if [[ ! -f "$DIR/router.crt" ]]; then
+  openssl req -newkey rsa:2048 -nodes -keyout "$DIR/router.key" -out "$DIR/router.csr" \
+    -subj "/CN=router.internal" 2>/dev/null
+  printf 'subjectAltName=DNS:router.internal\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n' >"$DIR/router.ext"
+  openssl x509 -req -in "$DIR/router.csr" -CA "$CA_DIR/local-ca.crt" -CAkey "$CA_DIR/local-ca.key" \
+    -CAcreateserial -days 3650 -extfile "$DIR/router.ext" -out "$DIR/router.crt" 2>/dev/null
+  chmod 600 "$DIR/router.key"
+fi
+
+cat >/etc/nginx/conf.d/rack-router.conf <<EOF
+server {
+  listen 127.0.0.1:443 ssl;
+  server_name router.internal;
+  ssl_certificate $DIR/router.crt;
+  ssl_certificate_key $DIR/router.key;
+  access_log off;
+  client_max_body_size 32m;
+
+  location = /__rack/dock.js {
+    alias /var/www/rack-site/static/rack-dock.js;
+    default_type application/javascript;
+  }
+  location / {
+    # rack-router-proxy asks the router for gzip and lets this page run in a frame.
+    proxy_pass http://127.0.0.1:8091;
+    proxy_http_version 1.1;
+    proxy_set_header Host 192.168.8.1;
+    proxy_set_header Accept-Encoding "";
+    proxy_hide_header X-Frame-Options;
+    proxy_hide_header Content-Security-Policy;
+    proxy_cookie_domain 192.168.8.1 router.internal;
+    proxy_read_timeout 120s;
+    # Keep a focused field above the on-screen keyboard, which covers the bottom of the display.
+    sub_filter '</body>' '<script>document.addEventListener("focusin",function(){document.body.style.transform="translateY(-170px)";});document.addEventListener("focusout",function(){document.body.style.transform="";});</script><script src="/__rack/dock.js"></script></body>';
+    sub_filter_once on;
+  }
 }
 EOF
 
