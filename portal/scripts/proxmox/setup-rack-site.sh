@@ -4,8 +4,8 @@
 # Authenticator code and controls the machines.
 # Run inside the rack display VM as root after setup-rack-proxmox.sh:
 #   sudo bash setup-rack-site.sh [source-dir]
-# source-dir holds login.html, rack.html and rack-dock.js. Inside the
-# repository it defaults to portal/rack-site.
+# source-dir holds login.html, rack.html, rack-dock.js and rack-router-frame.js.
+# Inside the repository it defaults to portal/rack-site.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -19,7 +19,7 @@ ROOT=/var/www/rack-site
 
 [[ "$(id -u)" -eq 0 ]] || { echo "run as root" >&2; exit 1; }
 [[ -f "$CA_DIR/local-ca.key" ]] || { echo "run setup-rack-proxmox.sh first" >&2; exit 1; }
-for f in "$SRC/login.html" "$SRC/rack.html" "$SRC/rack-dock.js" "$here/rack-router-proxy.py"; do
+for f in "$SRC/login.html" "$SRC/rack.html" "$SRC/rack-dock.js" "$SRC/rack-router-frame.js" "$here/rack-router-proxy.py"; do
   [[ -f "$f" ]] || { echo "missing $f" >&2; exit 1; }
 done
 
@@ -27,6 +27,7 @@ install -d -m 755 "$DIR" "$ROOT" "$ROOT/static"
 install -m 644 "$SRC/login.html" "$ROOT/login.html"
 install -m 644 "$SRC/rack.html" "$ROOT/rack.html"
 install -m 644 "$SRC/rack-dock.js" "$ROOT/static/rack-dock.js"
+install -m 644 "$SRC/rack-router-frame.js" "$ROOT/static/rack-router-frame.js"
 chmod 644 "$CA_DIR/local-ca.crt"
 
 if [[ ! -f "$DIR/site.crt" ]]; then
@@ -167,6 +168,10 @@ server {
     alias /var/www/rack-site/static/rack-dock.js;
     default_type application/javascript;
   }
+  location = /__rack/frame.js {
+    alias /var/www/rack-site/static/rack-router-frame.js;
+    default_type application/javascript;
+  }
   location / {
     # rack-router-proxy asks the router for gzip and lets this page run in a frame.
     proxy_pass http://127.0.0.1:8091;
@@ -177,8 +182,8 @@ server {
     proxy_hide_header Content-Security-Policy;
     proxy_cookie_domain 192.168.8.1 router.internal;
     proxy_read_timeout 120s;
-    # Keep a focused field above the on-screen keyboard, which covers the bottom of the display.
-    sub_filter '</body>' '<script>document.addEventListener("focusin",function(){document.body.style.transform="translateY(-170px)";});document.addEventListener("focusout",function(){document.body.style.transform="";});</script><script src="/__rack/dock.js"></script></body>';
+    # Scroll a focused field above the on-screen keyboard without shifting the page.
+    sub_filter '</body>' '<script src="/__rack/frame.js"></script><script src="/__rack/dock.js"></script></body>';
     sub_filter_once on;
   }
 }

@@ -10741,7 +10741,8 @@ def _rack_kvm_call(path: str, method: str = "GET", timeout: int = 8) -> tuple[in
         with urllib.request.urlopen(req, context=_rack_kvm_ssl(), timeout=timeout) as resp:
             return resp.status, resp.headers.get("Content-Type") or "", resp.read()
     except urllib.error.HTTPError as exc:
-        if exc.code != 401:
+        # This KVM answers an expired token with 400, not only 401.
+        if exc.code not in (400, 401, 403):
             return exc.code, exc.headers.get("Content-Type") or "", exc.read()
     token = _rack_kvm_login()
     req = urllib.request.Request(
@@ -10884,7 +10885,7 @@ def rack_kvm_open_h264() -> tuple[http.client.HTTPSConnection, http.client.HTTPR
         return conn, conn.getresponse()
 
     conn, resp = _open(token)
-    if resp.status == 401:
+    if resp.status in (400, 401, 403):
         resp.read()
         conn.close()
         with _rack_kvm_lock:
