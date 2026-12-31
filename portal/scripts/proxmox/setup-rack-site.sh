@@ -66,7 +66,8 @@ proxy_set_header Origin https://$PORTAL_HOST;
 proxy_set_header Referer https://$PORTAL_HOST/;
 proxy_hide_header Strict-Transport-Security;
 proxy_hide_header Alt-Svc;
-proxy_read_timeout 60s;
+proxy_read_timeout 3600s;
+proxy_send_timeout 3600s;
 EOF
 
 cat >/etc/nginx/conf.d/rack-site.conf <<EOF
@@ -102,6 +103,12 @@ server {
     proxy_set_header Content-Length "";
   }
 
+  location = /api/rack/kvm/stream {
+    include $DIR/upstream.conf;
+    proxy_buffering off;
+    proxy_request_buffering off;
+    gzip off;
+  }
   location ~ ^/api/rack/(pin|status|screen|vm|proxmox|plex|handoff|kvm|kvm/screen)\$ {
     include $DIR/upstream.conf;
   }

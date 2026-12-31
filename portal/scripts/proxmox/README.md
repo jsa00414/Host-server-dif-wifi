@@ -2,7 +2,7 @@
 
 ## 10-inch rack display
 
-VM `105` (`rack-display`, `192.168.8.195`) is a small Debian kiosk for the 10-inch server display. It opens its own local rack site at `https://rack.internal/rack`, served by nginx on the VM (`setup-rack-site.sh`). Only the rack API calls go to the portal. If the home router stops answering, `rack-wan-failover.timer` sends the VM through the Proxmox host. `attach-rack-display-usb.sh` passes the USB HDMI adapter and touchscreen through to VM 105. The HDMI capture dongle stays on `win11-hdmi`.
+VM `105` (`rack-display`, `192.168.8.195`) is a small Debian kiosk for the 10-inch server display. It opens its own local rack site at `https://rack.internal/rack`, served by nginx on the VM (`setup-rack-site.sh`). Only the rack API calls go to the portal. The KVM view plays the appliance H.264 stream through `/api/rack/kvm/stream`. If the home router stops answering, `rack-wan-failover.timer` sends the VM through the Proxmox host. `attach-rack-display-usb.sh` passes the USB HDMI adapter and touchscreen through to VM 105. The HDMI capture dongle stays on `win11-hdmi`.
 
 ```bash
 bash /root/create-rack-display-vm.sh

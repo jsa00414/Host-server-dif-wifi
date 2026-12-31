@@ -6438,6 +6438,22 @@ def serialize_hookups_caddy(rules: list[dict]) -> str:
                 lines.append("\t\t\tflush_interval -1")
                 lines.append("\t\t}")
             lines.append("\t}")
+            # Rack KVM live H.264 — skip gzip and flush every chunk.
+            lines.append("\t@kvmstream path /api/rack/kvm/stream")
+            lines.append("\thandle @kvmstream {")
+            lines.append(f"\t\treverse_proxy {r['target_host']}:{r['target_port']} {{")
+            lines.append("\t\t\theader_up Host {host}")
+            lines.append("\t\t\theader_up X-Forwarded-Host {host}")
+            lines.append("\t\t\theader_up X-Forwarded-Proto {scheme}")
+            lines.append("\t\t\theader_down -X-Frame-Options")
+            lines.append("\t\t\theader_down -Content-Security-Policy")
+            lines.append("\t\t\tflush_interval -1")
+            lines.append("\t\t\ttransport http {")
+            lines.append("\t\t\t\tread_timeout 2h")
+            lines.append("\t\t\t\twrite_timeout 2h")
+            lines.append("\t\t\t}")
+            lines.append("\t\t}")
+            lines.append("\t}")
             # Plex Upload: multi-GB POST bodies — no gzip, long timeouts, stream.
             lines.append("\t@elements_upload path /api/elements/upload*")
             lines.append("\thandle @elements_upload {")
@@ -10848,6 +10864,39 @@ def rack_kvm_screen() -> bytes:
     if status != 200 or not raw.startswith(b"\xff\xd8"):
         raise RuntimeError("No signal on this KVM port")
     return raw
+
+
+def rack_kvm_open_h264() -> tuple[http.client.HTTPSConnection, http.client.HTTPResponse]:
+    """Open the KVM Direct H.264 stream. Caller must close the connection."""
+    with _rack_kvm_lock:
+        _rack_kvm_ensure_stream()
+        token = _rack_kvm_token or _rack_kvm_login()
+
+    def _open(auth: str) -> tuple[http.client.HTTPSConnection, http.client.HTTPResponse]:
+        conn = http.client.HTTPSConnection(
+            RACK_KVM_HOST, 443, context=_rack_kvm_ssl(), timeout=15
+        )
+        conn.request(
+            "GET",
+            "/streamer/stream",
+            headers={"Token": auth, "Cookie": f"auth_token={auth}"},
+        )
+        return conn, conn.getresponse()
+
+    conn, resp = _open(token)
+    if resp.status == 401:
+        resp.read()
+        conn.close()
+        with _rack_kvm_lock:
+            token = _rack_kvm_login()
+        conn, resp = _open(token)
+    if resp.status != 200:
+        detail = resp.read(180).decode("utf-8", "replace").strip()
+        conn.close()
+        raise RuntimeError(detail or "No signal on this KVM port")
+    if conn.sock is not None:
+        conn.sock.settimeout(30)
+    return conn, resp
 
 
 def rack_vm_screen(vmid: int) -> bytes:
@@ -23244,6 +23293,34 @@ document.getElementById('f').onsubmit = async (e) => {
                 self.wfile.write(jpeg)
             except Exception as exc:
                 self._json(409, {"ok": False, "error": str(exc)[:240]})
+            return
+        if path == "/api/rack/kvm/stream":
+            if not self._require_auth(api=True):
+                return
+            conn = None
+            started = False
+            try:
+                conn, resp = rack_kvm_open_h264()
+                self.send_response(200)
+                self.send_header("Content-Type", "video/h264")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Accel-Buffering", "no")
+                self.end_headers()
+                started = True
+                while True:
+                    chunk = resp.read(16384)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                return
+            except Exception as exc:
+                if not started:
+                    self._json(502, {"ok": False, "error": str(exc)[:240]})
+            finally:
+                if conn is not None:
+                    conn.close()
             return
         if path == "/api/rack/screen":
             if not self._require_auth(api=True):
