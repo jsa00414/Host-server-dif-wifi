@@ -4,16 +4,26 @@
 The GL.iNet admin server redirects scripts and API calls unless the request
 asks for gzip, and the page refuses to run inside a frame. This proxy asks
 for gzip, unpacks the reply, and removes that frame check so the rack
-display can show the router controls.
+display can show the router controls. When /etc/rack-site/router.pass is
+present, it also signs the display in and sets the admin session cookie.
 """
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import crypt
 import gzip
+import hashlib
+import json
 import re
+import threading
+import time
 import urllib.error
 import urllib.request
 
 UPSTREAM = "http://192.168.8.1"
 LISTEN = ("127.0.0.1", 8091)
+PASS_FILE = "/etc/rack-site/router.pass"
+SESSION_TTL = 600
+_session = {"sid": "", "ts": 0.0}
+_session_lock = threading.Lock()
 FRAME_GUARD = re.compile(
     r'window\.top!==window\.self&&\(alert\("[^"]*"\),window\.self\.location="/404"\);'
 )
@@ -23,6 +33,115 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 OPENER = urllib.request.build_opener(NoRedirect)
+
+
+def rpc(method, params):
+    req = urllib.request.Request(
+        UPSTREAM + "/rpc",
+        data=json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode(),
+        headers={
+            "Content-Type": "application/json",
+            "Accept-Encoding": "gzip",
+            "Host": "192.168.8.1",
+        },
+    )
+    with OPENER.open(req, timeout=15) as resp:
+        raw = resp.read()
+        if resp.headers.get("Content-Encoding", "").lower() == "gzip" and raw:
+            raw = gzip.decompress(raw)
+    parsed = json.loads(raw)
+    if not isinstance(parsed, dict):
+        raise RuntimeError("router rpc returned an unexpected body")
+    return parsed
+
+
+def login_hash(password, alg, salt, nonce, hash_method):
+    alg = int(alg)
+    if alg == 1:
+        cipher = crypt.crypt(password, f"$1${salt}$")
+    elif alg == 5:
+        cipher = crypt.crypt(password, f"$5${salt}$")
+    elif alg == 6:
+        cipher = crypt.crypt(password, f"$6${salt}$")
+    else:
+        raise RuntimeError(f"unsupported router login alg {alg}")
+    material = f"root:{cipher}:{nonce}".encode()
+    method = (hash_method or "sha256").strip().lower()
+    if method == "md5":
+        return hashlib.md5(material).hexdigest()
+    if method in {"sha256", "sha-256"}:
+        return hashlib.sha256(material).hexdigest()
+    raise RuntimeError(f"unsupported router hash method {hash_method}")
+
+
+def session_ok(sid):
+    if not sid:
+        return False
+    try:
+        result = rpc("call", [sid, "ui", "get_menu_list", {}])
+    except Exception:
+        return False
+    return not result.get("error")
+
+
+def router_password():
+    try:
+        with open(PASS_FILE, encoding="utf-8") as handle:
+            return handle.read().strip()
+    except OSError:
+        return ""
+
+
+def login_sid():
+    password = router_password()
+    if not password:
+        return ""
+    challenge = rpc("challenge", {"username": "root"})
+    if challenge.get("error"):
+        return ""
+    result = challenge.get("result") or {}
+    nonce = str(result.get("nonce") or "").strip()
+    salt = str(result.get("salt") or "").strip()
+    if not nonce:
+        return ""
+    digest = login_hash(
+        password,
+        result.get("alg", 5),
+        salt,
+        nonce,
+        str(result.get("hash-method") or "sha256"),
+    )
+    logged_in = rpc(
+        "login",
+        {"username": "root", "hash": digest, "alg": result.get("alg", 5), "salt": salt},
+    )
+    if logged_in.get("error"):
+        return ""
+    return str((logged_in.get("result") or {}).get("sid") or "").strip()
+
+
+def ensure_sid(existing):
+    if session_ok(existing):
+        return existing
+    now = time.time()
+    with _session_lock:
+        cached = str(_session.get("sid") or "")
+        if cached and now - float(_session.get("ts") or 0) < SESSION_TTL and session_ok(cached):
+            return cached
+        sid = login_sid()
+        _session["sid"] = sid
+        _session["ts"] = now
+        return sid
+
+
+def request_cookie(header, name):
+    for part in (header or "").split(";"):
+        if "=" not in part:
+            continue
+        key, value = part.split("=", 1)
+        if key.strip() == name:
+            return value.strip()
+    return ""
 
 HOP = {
     "connection",
@@ -115,12 +234,23 @@ class Handler(BaseHTTPRequestHandler):
             patched = FRAME_GUARD.sub("void 0;", text, count=1)
             payload = patched.encode("utf-8", "surrogateescape")
 
+        sid = ""
+        if "html" in content_type and router_password():
+            try:
+                sid = ensure_sid(request_cookie(self.headers.get("Cookie"), "Admin-Token"))
+            except Exception:
+                sid = ""
+
         self.send_response(status)
         for key, value in raw_headers.items():
             if key.lower() in HOP or key.lower() in ("location", "etag", "last-modified", "cache-control"):
                 continue
             self.send_header(key, value)
         self.send_header("Cache-Control", "no-store")
+        if sid:
+            # The rack console frames router.internal from rack.internal, so the
+            # session cookie has to be allowed in that cross-site frame.
+            self.send_header("Set-Cookie", f"Admin-Token={sid}; Path=/; Secure; SameSite=None")
         location = raw_headers.get("Location")
         if location:
             location = location.replace("https://192.168.8.1", "").replace("http://192.168.8.1", "")

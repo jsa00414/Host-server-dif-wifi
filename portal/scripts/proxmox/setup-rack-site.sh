@@ -119,6 +119,14 @@ server {
 EOF
 
 install -m 755 "$here/rack-router-proxy.py" /usr/local/lib/rack-router-proxy.py
+if [[ -n "${RACK_ROUTER_PASS:-}" ]]; then
+  umask 077
+  printf '%s\n' "$RACK_ROUTER_PASS" >"$DIR/router.pass"
+  chmod 600 "$DIR/router.pass"
+fi
+if [[ -f "$DIR/router.pass" ]]; then
+  chmod 600 "$DIR/router.pass"
+fi
 cat >/etc/systemd/system/rack-router-proxy.service <<'UNIT'
 [Unit]
 Description=Fetch the rack router admin page for the display
