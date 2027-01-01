@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Rack</title>
+  <style>
+    :root {
+      --bg: #07090c;
+      --bay: #10161c;
+      --line: rgba(196, 214, 206, 0.13);
+      --text: #f3f7f4;
+      --muted: #93a69d;
+      --led: #3ddea0;
+      --idle: #6d7c86;
+      --danger: #ff7b7b;
+      --panel: linear-gradient(180deg, #1a222b, #12181e);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; color: var(--text); font-family: "Segoe UI", system-ui, sans-serif; }
+    body {
+      display: flex; flex-direction: column;
+      background:
+        radial-gradient(900px 280px at 50% -40px, rgba(61,222,160,.12), transparent 60%),
+        linear-gradient(180deg, #0c1116, #07090c 40%);
+      -webkit-user-select: none; user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    header {
+      flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      height: 72px; padding: 0 20px; border-bottom: 1px solid var(--line);
+    }
+    .brand { display: flex; align-items: center; gap: 14px; min-width: 0; }
+    .mark {
+      width: 46px; height: 46px; border-radius: 13px; flex: none;
+      display: grid; place-items: center;
+      background: linear-gradient(160deg, #1d2a24, #101816);
+      border: 1px solid rgba(61,222,160,.35);
+      color: var(--led); font-weight: 800;
+    }
+    h1 { margin: 0; font-size: 1.35rem; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; }
+    .muted { color: var(--muted); font-size: .95rem; }
+    .head-right { display: flex; align-items: center; gap: 12px; }
+    .pill {
+      display: flex; align-items: center; gap: 8px; padding: 0 16px; height: 48px;
+      border: 1px solid var(--line); border-radius: 999px; color: var(--muted); font-size: .95rem; white-space: nowrap;
+    }
+    .pill i { width: 10px; height: 10px; border-radius: 50%; background: var(--led); box-shadow: 0 0 8px rgba(61,222,160,.8); }
+    .pill.off i { background: var(--danger); box-shadow: none; }
+    main { flex: 1; min-height: 0; padding: 14px 20px 30px; display: flex; }
+    main > section { flex: 1; min-width: 0; min-height: 0; }
+    button {
+      min-height: 48px; border: 1px solid var(--line); border-radius: 13px;
+      background: #1a232c; color: var(--text); font: inherit; font-size: 1.05rem; padding: 0 18px;
+      cursor: pointer; touch-action: manipulation;
+    }
+    button:active { filter: brightness(1.25); }
+    button:disabled { opacity: .5; }
+    button.primary, button.start { background: rgba(61,222,160,.14); border-color: rgba(61,222,160,.45); color: var(--led); }
+    button.danger { color: var(--danger); border-color: rgba(255,123,123,.35); }
+    .label { color: var(--muted); font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; }
+    .ok { color: var(--led); }
+    .bad { color: var(--danger); }
+    .hidden { display: none !important; }
+
+    #machinesPanel { display: grid; grid-template-columns: 1fr 400px; gap: 16px; }
+    .list { min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+    .filters { flex: none; display: flex; gap: 10px; }
+    .filters button { flex: 1; }
+    .filters button.on { background: rgba(61,222,160,.16); border-color: rgba(61,222,160,.45); color: var(--led); }
+    .bays { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+    .bay {
+      flex: 1 0 84px; max-height: 120px; width: 100%;
+      display: grid; grid-template-columns: 64px 14px 1fr auto; gap: 14px; align-items: center;
+      padding: 10px 20px; text-align: left;
+      background: var(--bay); border-radius: 16px;
+    }
+    .bay.live { border-color: rgba(61,222,160,.28); box-shadow: inset 4px 0 0 var(--led); }
+    .bay.selected { outline: 2px solid rgba(61,222,160,.8); outline-offset: -2px; background: #15221f; }
+    .bay.busy { opacity: .7; }
+    .slot { color: var(--muted); font-weight: 700; font-size: 1.15rem; }
+    .led { width: 14px; height: 14px; border-radius: 50%; background: var(--idle); }
+    .bay.live .led { background: var(--led); box-shadow: 0 0 10px rgba(61,222,160,.8); }
+    .name { font-weight: 700; font-size: 1.2rem; }
+    .side { color: var(--muted); font-size: .95rem; text-align: right; }
+    .detail {
+      min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 22px;
+      background: var(--panel); border: 1px solid var(--line); border-radius: 20px;
+    }
+    .detail h2 { margin: 0; font-size: 1.6rem; word-break: break-word; }
+    .facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .fact { background: #0c1217; border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; }
+    .fact b { display: block; margin-top: 4px; font-size: 1.2rem; }
+    .actions { margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .actions button { min-height: 64px; font-size: 1.1rem; }
+    .actions button:only-child { grid-column: 1 / -1; }
+
+    #hostPanel { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: 1fr 1.2fr; gap: 16px; }
+    .card { min-height: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 22px; display: flex; flex-direction: column; justify-content: flex-start; gap: 8px; }
+    .card .stat { margin-top: auto; }
+    .stat { font-size: 2.4rem; font-weight: 750; }
+    .meter { height: 12px; border-radius: 99px; background: #0b1014; overflow: hidden; margin-top: 6px; }
+    .meter > span { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #1f8f68, var(--led)); }
+    .vps { grid-column: 1 / -1; justify-content: flex-start; gap: 14px; }
+    .vps-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+    .services { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .svc { display: flex; align-items: center; gap: 12px; padding: 0 16px; background: #0c1217; border: 1px solid var(--line); border-radius: 14px; font-size: 1.05rem; }
+    .svc i { width: 12px; height: 12px; border-radius: 50%; background: var(--danger); flex: none; }
+    .svc.up i { background: var(--led); box-shadow: 0 0 8px rgba(61,222,160,.7); }
+
+    #pickView { display: flex; flex-direction: column; gap: 12px; }
+    body.kvm-live header {
+      position: fixed; left: 0; right: 0; top: 0; z-index: 7;
+      background: #0c1116;
+      transition: transform .22s ease, opacity .22s ease;
+    }
+    body.kvm-live .kvm-ports {
+      position: fixed; left: 20px; right: 20px; top: 84px; z-index: 7;
+      transition: transform .22s ease, opacity .22s ease;
+    }
+    body.kvm-live.kvm-top-hidden header {
+      transform: translateY(calc(-100% - 8px)); opacity: 0; pointer-events: none;
+    }
+    body.kvm-live.kvm-top-hidden .kvm-ports {
+      transform: translateY(calc(-100% - 96px)); opacity: 0; pointer-events: none;
+    }
+    body.kvm-live main { padding: 0; }
+    body.kvm-live #pickView {
+      position: fixed; inset: 0; z-index: 5; gap: 0;
+    }
+    body.kvm-live .kvm-stage {
+      position: absolute; inset: 0; border: 0; border-radius: 0;
+    }
+    body.kvm-live .kvm-stage img, body.kvm-live .kvm-stage canvas {
+      inset: 0; width: 100%; height: 100%; object-fit: contain;
+    }
+    .kvm-top-edge {
+      display: none; position: fixed; left: 0; right: 0; top: 0; height: 28px;
+      z-index: 8; cursor: pointer; touch-action: none; background: transparent;
+    }
+    .kvm-top-edge::after {
+      content: ""; position: absolute; left: 50%; top: 5px; width: 120px; height: 5px;
+      margin-left: -60px; border-radius: 99px; background: rgba(200, 215, 208, .45);
+    }
+    body.kvm-live.kvm-top-hidden .kvm-top-edge { display: block; }
+    .kvm-ports { flex: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+    .kvm-ports button { min-height: 72px; text-align: left; padding: 12px 16px; background: var(--panel); }
+    .kvm-ports button.on { border-color: rgba(61,222,160,.55); background: rgba(61,222,160,.12); }
+    .kvm-ports strong { display: block; font-size: 1.15rem; }
+    .kvm-stage { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; background: #040709; border: 1px solid var(--line); border-radius: 18px; overflow: hidden; }
+    .kvm-stage img, .kvm-stage canvas { position: absolute; inset: 8px; width: calc(100% - 16px); height: calc(100% - 16px); object-fit: contain; image-rendering: auto; }
+    .kvm-stage .empty { color: var(--muted); text-align: center; padding: 24px; font-size: 1.15rem; }
+    .pick { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); grid-auto-rows: 200px; align-content: start; gap: 16px; }
+    .pick button { text-align: left; padding: 22px; background: var(--panel); border-radius: 20px; display: flex; flex-direction: column; justify-content: flex-end; gap: 6px; }
+    .pick svg { width: 40px; height: 40px; margin-bottom: auto; stroke: var(--led); fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .pick strong { font-size: 1.5rem; }
+
+    .overlay { position: fixed; inset: 0; background: rgba(3,5,7,.72); display: none; place-items: center; z-index: 6; }
+    .overlay.show { display: grid; }
+    .sheet { width: min(560px, calc(100% - 40px)); padding: 26px; display: grid; gap: 22px; background: #151d24; border: 1px solid var(--line); border-radius: 22px; }
+    .sheet p { margin: 0; font-size: 1.25rem; line-height: 1.4; }
+    .sheet .actions { margin: 0; }
+    .toast {
+      position: fixed; left: 50%; top: 86px; transform: translateX(-50%); z-index: 9;
+      padding: 14px 22px; display: none; background: #151d24; border: 1px solid var(--line); border-radius: 14px; font-size: 1.05rem;
+    }
+    .toast.show { display: block; }
+    .viewer { position: fixed; inset: 0; background: #040709; display: none; flex-direction: column; z-index: 8; }
+    .viewer.show { display: flex; }
+    .viewer .stage { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; }
+    .viewer img { position: absolute; inset: 12px; width: calc(100% - 24px); height: calc(100% - 24px); object-fit: contain; }
+    .viewer .empty { color: var(--muted); text-align: center; padding: 24px; font-size: 1.15rem; }
+
+
+    button.pill { background: transparent; cursor: pointer; }
+
+    #tabletView { display: grid; grid-template-columns: 380px 1fr; gap: 16px; }
+    .widget { background: var(--panel); border: 1px solid var(--line); border-radius: 24px; padding: 24px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+    .big-clock { font-size: 4.2rem; font-weight: 700; line-height: 1; }
+    .widget .row { display: flex; justify-content: space-between; gap: 10px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 1.05rem; }
+    .widget-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .apps { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 1fr; gap: 14px; min-height: 0; }
+    .app { min-height: 0; border: 0; background: transparent; padding: 8px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-size: .98rem; }
+    .app b { width: 76px; height: 76px; border-radius: 22px; display: grid; place-items: center; font-size: 1.6rem; color: #fff; background: var(--c, #2a3a46); box-shadow: 0 8px 20px rgba(0,0,0,.35); }
+    .app svg { width: 38px; height: 38px; stroke: #fff; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .browser { display: flex; flex-direction: column; gap: 10px; }
+    .browser iframe { flex: 1; min-height: 0; width: 100%; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
+
+    @media (max-width: 900px) {
+      #tabletView { grid-template-columns: 1fr; }
+      .app { min-height: 120px; }
+      html, body { overflow: auto; height: auto; min-height: 100%; }
+      #machinesPanel, #hostPanel, .pick, .services { grid-template-columns: 1fr; grid-template-rows: none; }
+      .pill { display: none; }
+      .svc { min-height: 48px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="kvm-top-edge" id="kvmTopEdge" aria-hidden="true"></div>
+  <header>
+    <div class="brand">
+      <button type="button" id="menuBtn" class="hidden" aria-label="Back to home">‹ Home</button>
+      <div class="mark" id="mark">RK</div>
+      <div>
+        <h1 id="title">Server rack</h1>
+        <div class="muted" id="clock">Chassis</div>
+      </div>
+    </div>
+    <div class="head-right">
+      <button type="button" class="pill" id="hostBtn" aria-label="Host status"><i id="summaryLed"></i><span id="summary">Loading…</span></button>
+      <button type="button" id="lockBtn">Lock</button>
+    </div>
+  </header>
+  <main>
+    <section class="hidden" id="machinesPanel">
+      <div class="list">
+        <div class="filters">
+          <button type="button" data-filter="all" class="on">All</button>
+          <button type="button" data-filter="running">Running</button>
+          <button type="button" data-filter="stopped">Stopped</button>
+        </div>
+        <div class="bays" id="vmList"></div>
+      </div>
+      <aside class="detail" id="detail"></aside>
+    </section>
+
+    <section class="hidden" id="hostPanel">
+      <div class="card">
+        <div class="label">Host</div>
+        <div class="stat" id="pveState">—</div>
+        <div class="muted" id="pveMeta"></div>
+      </div>
+      <div class="card">
+        <div class="label">Memory free</div>
+        <div class="stat" id="memState">—</div>
+        <div class="muted" id="memMeta"></div>
+        <div class="meter"><span id="memBar"></span></div>
+      </div>
+      <div class="card">
+        <div class="label">Bays lit</div>
+        <div class="stat" id="runState">—</div>
+        <div class="muted" id="runMeta"></div>
+      </div>
+      <div class="card vps">
+        <div class="vps-head">
+          <div class="label" id="vpsName">VPS</div>
+          <div class="muted" id="vpsMeta"></div>
+        </div>
+        <div class="services" id="services"></div>
+      </div>
+    </section>
+
+    <section class="hidden kvm" id="pickView">
+      <div class="kvm-ports" id="kvmPorts"></div>
+      <div class="kvm-stage">
+        <img id="kvmImage" alt="KVM screen" hidden />
+        <canvas id="kvmCanvas" hidden></canvas>
+        <div class="empty" id="kvmEmpty">Opening KVM…</div>
+      </div>
+    </section>
+
+    <section id="tabletView">
+      <div class="widget">
+        <div class="big-clock" id="tabClock"></div>
+        <div class="muted" id="tabDate"></div>
+        <div style="flex:1"></div>
+        <div class="row"><span class="muted">Host</span><span id="tabHost">—</span></div>
+        <div class="row"><span class="muted">Memory free</span><span id="tabMem">—</span></div>
+        <div class="row"><span class="muted">Machines</span><span id="tabVms">—</span></div>
+        <div class="widget-actions">
+          <button type="button" id="tabHostBtn">Host details</button>
+          <button type="button" id="refreshBtn">Refresh</button>
+        </div>
+      </div>
+      <div class="apps" id="apps"></div>
+    </section>
+    <section class="hidden browser" id="browserView">
+      <iframe id="browserFrame" title="Tablet app" src="about:blank"></iframe>
+    </section>
+  </main>
+  <nav id="nav" aria-label="Rack navigation">
+    <button type="button" data-nav="tablet"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>Home</button>
+    <button type="button" data-nav="machines"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/></svg>Machines</button>
+    <button type="button" data-nav="viewer"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/></svg>KVM</button>
+    <button type="button" data-nav="proxmox"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/></svg>Proxmox</button>
+    <button type="button" data-nav="manager"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>Manager</button>
+  </nav>
+
+  <div class="overlay" id="sheet">
+    <div class="sheet">
+      <p id="sheetText"></p>
+      <div class="actions">
+        <button type="button" id="sheetCancel">Cancel</button>
+        <button class="primary" type="button" id="sheetGo">Confirm</button>
+      </div>
+    </div>
+  </div>
+  <div class="toast" id="toast"></div>
+  <div class="viewer" id="viewer">
+    <header>
+      <div>
+        <div class="name" id="viewerTitle">VM viewer</div>
+        <div class="muted" id="viewerMeta">Live console</div>
+      </div>
+      <button type="button" id="viewerClose">Close</button>
+    </header>
+    <div class="stage">
+      <img id="viewerImage" alt="VM screen" hidden />
+      <div class="empty" id="viewerEmpty">Opening screen…</div>
+    </div>
+  </div>
+  <script>
+    (function keepRackDevice() {
+      const device = new URLSearchParams(location.hash.slice(1)).get("device");
+      if (!device) return;
+      try { localStorage.setItem("rackDevice", device); } catch (_) {}
+      history.replaceState(null, "", location.pathname + location.search);
+    })();
+    const state = { proxmoxUi: "https://192.168.8.162:8006/", filter: "all", selected: 0, busy: 0, viewing: 0, view: "tablet", vms: [] };
+    const screens = { 103: "HDMI rack screen", 105: "this display" };
+    const titles = { tablet: "Server rack", machines: "Machines", host: "Host", viewer: "KVM", browser: "Server rack" };
+    const apps = [
+      { name: "Machines", icon: '<rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/>', color: "#1f8f68", go: "machines" },
+      { name: "KVM", icon: '<rect x="3" y="4" width="18" height="12" rx="1.5"/><path d="M8 20h8M12 16v4"/>', color: "#2b6f8f", go: "viewer" },
+      { name: "Proxmox", icon: '<path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5"/>', color: "#e57000", go: "proxmox" },
+      { name: "Server Manager", icon: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>', color: "#3d4b5c", go: "manager" },
+      { name: "Router", icon: '<rect x="3" y="8" width="18" height="10" rx="2"/><path d="M7 8V6a5 5 0 0 1 10 0v2M8 13h.01M12 13h.01M16 13h.01"/>', color: "#1f6f8a", url: "https://router.internal/" },
+      { name: "Search", mark: "G", color: "#3b6fe0", url: "https://www.google.com/webhp?igu=1" },
+      { name: "Maps", mark: "M", color: "#2e8b57", url: "https://www.openstreetmap.org/export/embed.html?bbox=-80.5,38.5,-69.5,44.5&layer=mapnik" },
+      { name: "Weather", mark: "☁", color: "#d08a1e", url: "https://embed.windy.com/embed.html?type=map&location=coordinates&metricTemp=°F&metricWind=mph&zoom=5&overlay=wind&product=ecmwf&level=surface&lat=40.7&lon=-74" },
+      { name: "Wikipedia", mark: "W", color: "#4a4f57", url: "https://en.wikipedia.org/", page: true },
+      { name: "Plex", mark: "▶", color: "#c98a00", url: "https://plex.vpstruelord.com/web/index.html", go: "plex" },
+      { name: "Privet Books", mark: "PB", color: "#8a5a2b", url: "https://privetbooks.com/" },
+      { name: "Interchat", mark: "IC", color: "#7a4bd6", url: "https://interchat.vpstruelord.com/" },
+    ];
+    const serviceNames = {
+      "port-forward-ui": "Portal", "sm-xray": "Xray", "sm-singbox": "sing-box",
+      "openvpn-server-sm": "OpenVPN", "wg-quick@wg-ru": "WireGuard", caddy: "Web server",
+    };
+    const $ = (id) => document.getElementById(id);
+    const portal = "https://portal.vpstruelord.com";
+    const loginUrl = "/login";
+
+    $("menuBtn").addEventListener("click", () => showView("tablet"));
+    $("hostBtn").addEventListener("click", () => showView("host"));
+    $("tabHostBtn").addEventListener("click", () => showView("host"));
+    $("refreshBtn").addEventListener("click", () => refresh(true));
+    function navigate(go) {
+      if (go === "proxmox") openProxmox();
+      else if (go === "manager") openManager();
+      else showView(go);
+    }
+    document.querySelectorAll("#nav [data-nav]").forEach((btn) => {
+      btn.addEventListener("click", () => navigate(btn.dataset.nav));
+    });
+    for (const app of apps) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "app";
+      btn.innerHTML = "<b></b><span></span>";
+      if (app.icon) btn.querySelector("b").innerHTML = "<svg viewBox='0 0 24 24'>" + app.icon + "</svg>";
+      else btn.querySelector("b").textContent = app.mark;
+      btn.querySelector("b").style.setProperty("--c", app.color);
+      btn.querySelector("span").textContent = app.name;
+      btn.addEventListener("click", () => {
+        if (!app.url) { navigate(app.go); return; }
+        if (document.documentElement.dataset.rackKiosk) {
+          // These sites cannot run inside a frame; the kiosk dock brings you back.
+          if (app.go === "plex") { openPlex(app.url); return; }
+          if (app.page) { location.href = app.url; return; }
+        }
+        $("browserFrame").src = app.url;
+        titles.browser = app.name;
+        showView("browser");
+      });
+      $("apps").appendChild(btn);
+    }
+    $("lockBtn").addEventListener("click", async () => {
+      if (!(await ask("Lock the rack panel?"))) return;
+      await fetch("/logout", { credentials: "include" }).catch(() => {});
+      location.href = loginUrl;
+    });
+    async function openProxmox() {
+      let device = "";
+      try { device = localStorage.getItem("rackDevice") || ""; } catch (_) {}
+      if (!device) { location.href = state.proxmoxUi; return; }
+      toast("Opening Proxmox…");
+      try {
+        const res = await fetch("/api/rack/proxmox", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ device }),
+        });
+        if (res.status === 401) { location.href = loginUrl; return; }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ticket) throw new Error(data.error || "Could not open Proxmox");
+        // The kiosk's local proxy serves Proxmox with a trusted certificate.
+        const form = document.createElement("form");
+        form.method = "POST";
+        form.action = "https://127.0.0.1:8443/__rack/login";
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = "ticket";
+        input.value = data.ticket;
+        form.appendChild(input);
+        document.body.appendChild(form);
+        form.submit();
+      } catch (ex) {
+        toast(ex.message || "Could not open Proxmox");
+      }
+    }
+    async function openManager() {
+      let device = "";
+      try { device = localStorage.getItem("rackDevice") || ""; } catch (_) {}
+      toast("Opening Server Manager…");
+      try {
+        const res = await fetch("/api/rack/handoff", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ device }),
+        });
+        if (res.status === 401) { location.href = loginUrl; return; }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.code) throw new Error(data.error || "Could not open Server Manager");
+        const form = document.createElement("form");
+        form.method = "POST";
+        form.action = portal + "/api/rack/handoff/open";
+        const input = document.createElement("input");
+        input.type = "hidden";
+        input.name = "code";
+        input.value = data.code;
+        form.appendChild(input);
+        document.body.appendChild(form);
+        form.submit();
+      } catch (ex) {
+        toast(ex.message || "Could not open Server Manager");
+      }
+    }
+    async function openPlex(url) {
+      let device = "";
+      try { device = localStorage.getItem("rackDevice") || ""; } catch (_) {}
+      toast("Opening Plex…");
+      try {
+        const res = await fetch("/api/rack/plex", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ device }),
+        });
+        if (res.status === 401) { location.href = loginUrl; return; }
+        const data = await res.json().catch(() => ({}));
+        // The kiosk extension moves this sign-in into Plex before the page loads.
+        location.href = res.ok && data.token ? url + "#rackplex=" + data.token : url;
+      } catch (_) {
+        location.href = url;
+      }
+    }
+    function showView(name) {
+      state.view = name;
+      $("machinesPanel").classList.toggle("hidden", name !== "machines");
+      $("hostPanel").classList.toggle("hidden", name !== "host");
+      $("pickView").classList.toggle("hidden", name !== "viewer");
+      $("tabletView").classList.toggle("hidden", name !== "tablet");
+      $("browserView").classList.toggle("hidden", name !== "browser");
+      if (name !== "browser") $("browserFrame").src = "about:blank";
+      const active = name === "browser" ? "tablet" : name;
+      document.querySelectorAll("#nav [data-nav]").forEach((b) => b.classList.toggle("on", b.dataset.nav === active));
+      $("menuBtn").textContent = name === "browser" ? "‹ Back" : "‹ Home";
+      $("menuBtn").classList.toggle("hidden", name === "tablet");
+      $("mark").classList.toggle("hidden", name !== "tablet");
+      $("title").textContent = titles[name] || "Server rack";
+      if (name === "viewer") startKvm();
+      else stopKvm();
+      setKvmChrome(name === "viewer");
+      if (name === "machines") renderVms();
+    }
+    function renderPicker() {
+      const root = $("pickList");
+      root.innerHTML = "";
+      const running = state.vms.filter((vm) => vm.status === "running");
+      for (const vm of running) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.innerHTML = "<svg viewBox='0 0 24 24'><rect x='3' y='4' width='18' height='12' rx='1.5'/><path d='M8 20h8M12 16v4'/></svg><span class='label'>Bay " + vm.vmid + "</span><strong></strong><span class='muted'>" + (vm.screen === false ? "GPU screen" : "Live console") + "</span>";
+        btn.querySelector("strong").textContent = vm.name;
+        btn.addEventListener("click", () => openViewer(vm));
+        root.appendChild(btn);
+      }
+      if (!running.length) root.innerHTML = "<div class='muted'>" + (state.loaded ? "No machines are running." : "Loading consoles…") + "</div>";
+    }
+    document.querySelectorAll(".filters button").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.filter = btn.dataset.filter;
+        document.querySelectorAll(".filters button").forEach((b) => b.classList.toggle("on", b === btn));
+        renderVms();
+      });
+    });
+
+    function fmtUptime(sec) {
+      sec = Number(sec) || 0;
+      const d = Math.floor(sec / 86400);
+      const h = Math.floor((sec % 86400) / 3600);
+      if (d) return d + "d " + h + "h";
+      return h + "h " + Math.floor((sec % 3600) / 60) + "m";
+    }
+    function gb(mb) { return Math.round((mb || 0) / 1024 * 10) / 10 + " GB"; }
+    function toast(text) {
+      const el = $("toast");
+      el.textContent = text;
+      el.classList.add("show");
+      clearTimeout(toast.timer);
+      toast.timer = setTimeout(() => el.classList.remove("show"), 2400);
+    }
+    function ask(text) {
+      return new Promise((resolve) => {
+        const sheet = $("sheet");
+        $("sheetText").textContent = text;
+        sheet.classList.add("show");
+        const done = (ok) => {
+          sheet.classList.remove("show");
+          $("sheetGo").onclick = null;
+          $("sheetCancel").onclick = null;
+          resolve(ok);
+        };
+        $("sheetGo").onclick = () => done(true);
+        $("sheetCancel").onclick = () => done(false);
+      });
+    }
+    async function vmAction(vmid, action, name, label) {
+      const screen = screens[vmid];
+      const warning = screen && action !== "start"
+        ? name + " drives " + screen + ". " + label + " will blank that screen."
+        : label + " " + name + "?";
+      if (!(await ask(warning))) return;
+      state.busy = vmid;
+      renderVms();
+      try {
+        const res = await fetch("/api/rack/vm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ vmid, action }),
+        });
+        const data = await res.json().catch(() => ({}));
+        toast(!res.ok || !data.ok ? (data.error || "Action failed") : name + ": " + label.toLowerCase() + " sent");
+      } catch (_) {
+        toast("Action failed");
+      }
+      state.busy = 0;
+      await refresh();
+    }
+    function renderVms() {
+      const root = $("vmList");
+      root.innerHTML = "";
+      const vms = state.vms.filter((vm) => state.filter === "all" || vm.status === state.filter || (state.filter === "stopped" && vm.status !== "running"));
+      if (!vms.some((vm) => vm.vmid === state.selected)) state.selected = vms.length ? vms[0].vmid : 0;
+      for (const vm of vms) {
+        const row = document.createElement("button");
+        row.type = "button";
+        const running = vm.status === "running";
+        row.className = "bay" + (running ? " live" : "") + (state.selected === vm.vmid ? " selected" : "") + (state.busy === vm.vmid ? " busy" : "");
+        row.dataset.vmid = String(vm.vmid);
+        const role = screens[vm.vmid] ? " · " + screens[vm.vmid] : "";
+        row.innerHTML = "<span class='slot'>" + vm.vmid + "</span><span class='led'></span><span><div class='name'></div><div class='muted'>" + (state.busy === vm.vmid ? "working…" : vm.status) + role + "</div></span><span class='side'>" + (vm.mem_mb ? gb(vm.mem_mb) : "") + "</span>";
+        row.querySelector(".name").textContent = vm.name;
+        row.addEventListener("click", () => { state.selected = vm.vmid; renderVms(); });
+        root.appendChild(row);
+      }
+      if (!vms.length) root.innerHTML = "<div class='muted'>No machines in this view.</div>";
+      renderDetail(vms.find((vm) => vm.vmid === state.selected));
+    }
+    function renderDetail(vm) {
+      const root = $("detail");
+      if (!vm) { root.innerHTML = "<div class='muted'>Pick a machine.</div>"; return; }
+      const running = vm.status === "running";
+      root.innerHTML = "<div class='label'>Bay " + vm.vmid + "</div><h2></h2><div class='" + (running ? "ok" : "muted") + "'>" + vm.status + (screens[vm.vmid] ? " · " + screens[vm.vmid] : "") + "</div>" +
+        "<div class='facts'><div class='fact'><div class='label'>Memory</div><b>" + (vm.mem_mb ? gb(vm.mem_mb) : "—") + "</b></div><div class='fact'><div class='label'>Disk</div><b>" + (vm.disk_gb ? vm.disk_gb + " GB" : "—") + "</b></div></div>";
+      root.querySelector("h2").textContent = vm.name;
+      const actions = document.createElement("div");
+      actions.className = "actions";
+      const buttons = running
+        ? [["view", "View"], ["shutdown", "Shut down"], ["reboot", "Reboot"], ["stop", "Stop"]]
+        : [["start", "Start"]];
+      for (const [action, label] of buttons) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = label;
+        btn.disabled = state.busy === vm.vmid;
+        if (action === "stop") btn.className = "danger";
+        if (action === "start" || action === "view") btn.className = "start";
+        btn.addEventListener("click", () => {
+          if (action === "view") openViewer(vm);
+          else vmAction(vm.vmid, action, vm.name, label);
+        });
+        actions.appendChild(btn);
+      }
+      root.appendChild(actions);
+    }
+    function renderVps(vps) {
+      $("vpsName").textContent = "VPS · " + (vps.hostname || "portal");
+      $("vpsMeta").textContent = vps.uptime_sec ? "up " + fmtUptime(vps.uptime_sec) + (vps.load ? " · load " + vps.load : "") : "";
+      const root = $("services");
+      root.innerHTML = "";
+      for (const [unit, status] of Object.entries(vps.services || {})) {
+        const el = document.createElement("div");
+        el.className = "svc" + (status === "active" ? " up" : "");
+        el.innerHTML = "<i></i><span></span>";
+        el.querySelector("span").textContent = serviceNames[unit] || unit;
+        root.appendChild(el);
+      }
+    }
+    async function refresh(manual) {
+      let data;
+      try {
+        const res = await fetch("/api/rack/status", { credentials: "include" });
+        if (res.status === 401) { location.href = loginUrl; return; }
+        data = await res.json();
+      } catch (_) {
+        $("summary").textContent = "Portal unreachable";
+        $("summary").parentElement.classList.add("off");
+        return;
+      }
+      state.proxmoxUi = data.proxmox_ui || state.proxmoxUi;
+      const pve = data.proxmox || {};
+      state.vms = pve.vms || [];
+      state.loaded = true;
+      const running = state.vms.filter((vm) => vm.status === "running").length;
+      $("pveState").textContent = pve.ok ? "Online" : "Offline";
+      $("pveState").className = "stat " + (pve.ok ? "ok" : "bad");
+      $("pveMeta").textContent = pve.ok ? (pve.host || "pve") + " · up " + fmtUptime(pve.uptime_sec) : (pve.error || "unreachable");
+      const free = pve.mem_avail_mb || 0;
+      const total = pve.mem_total_mb || 0;
+      const usedPct = total ? Math.max(0, Math.min(100, Math.round((1 - free / total) * 100))) : 0;
+      $("memState").textContent = pve.ok ? gb(free) : "—";
+      $("memMeta").textContent = pve.ok && total ? usedPct + "% of " + gb(total) + " in use" : "";
+      $("memBar").style.width = pve.ok ? usedPct + "%" : "0%";
+      $("runState").textContent = pve.ok ? String(running) : "—";
+      $("runMeta").textContent = pve.ok ? "of " + state.vms.length + " machines" : "";
+      $("summary").textContent = pve.ok ? running + " of " + state.vms.length + " running" : "Rack offline";
+      $("summary").parentElement.classList.toggle("off", !pve.ok);
+      $("tabHost").textContent = pve.ok ? (pve.host || "pve") + " online" : "Offline";
+      $("tabMem").textContent = pve.ok ? gb(free) : "—";
+      $("tabVms").textContent = pve.ok ? running + " of " + state.vms.length + " running" : "—";
+      renderVps(data.vps || {});
+      renderVms();
+      if (state.view === "viewer") refreshKvm(false);
+      if (manual) toast("Rack refreshed");
+    }
+    function tick() {
+      const now = new Date();
+      $("clock").textContent = now.toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+      $("tabClock").textContent = now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]M/, "");
+      $("tabDate").textContent = now.toLocaleDateString([], { weekday: "long", month: "long", day: "numeric" });
+    }
+    const kvm = { timer: 0, busy: false, frame: 0, loading: false, abort: null, decoder: null, hide: 0, lastTap: 0 };
+    const KVM_EDGE = 56;
+    const KVM_DOUBLE_TAP_MS = 450;
+    const KVM_HIDE_MS = 4000;
+    function hideKvmTop() {
+      clearTimeout(kvm.hide);
+      kvm.hide = 0;
+      if (state.view === "viewer") document.body.classList.add("kvm-top-hidden");
+    }
+    function showKvmTop() {
+      document.body.classList.remove("kvm-top-hidden");
+      clearTimeout(kvm.hide);
+      kvm.hide = setTimeout(hideKvmTop, KVM_HIDE_MS);
+    }
+    function setKvmChrome(on) {
+      document.body.classList.toggle("kvm-live", on);
+      clearTimeout(kvm.hide);
+      kvm.hide = 0;
+      kvm.lastTap = 0;
+      if (on) hideKvmTop();
+      else document.body.classList.remove("kvm-top-hidden");
+    }
+    function kvmTopTap(e) {
+      if (state.view !== "viewer") return;
+      const header = document.querySelector("body > header");
+      const ports = $("kvmPorts");
+      const path = e.composedPath();
+      if (!document.body.classList.contains("kvm-top-hidden")) {
+        if (path.includes(header) || path.includes(ports)) showKvmTop();
+        else hideKvmTop();
+        return;
+      }
+      if (e.clientY > KVM_EDGE) {
+        kvm.lastTap = 0;
+        return;
+      }
+      const now = Date.now();
+      if (now - kvm.lastTap < KVM_DOUBLE_TAP_MS) {
+        kvm.lastTap = 0;
+        showKvmTop();
+      } else {
+        kvm.lastTap = now;
+      }
+    }
+    document.addEventListener("pointerdown", kvmTopTap, true);
+    function stopKvm() {
+      clearInterval(kvm.timer);
+      clearTimeout(kvm.frame);
+      kvm.timer = 0;
+      kvm.loading = false;
+      if (kvm.abort) kvm.abort.abort();
+      kvm.abort = null;
+      if (kvm.decoder) {
+        try { kvm.decoder.close(); } catch (_) {}
+      }
+      kvm.decoder = null;
+      $("kvmCanvas").hidden = true;
+    }
+    function renderKvm(data) {
+      const root = $("kvmPorts");
+      root.innerHTML = "";
+      for (const port of data.ports || []) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = port.port === data.active ? "on" : "";
+        btn.innerHTML = "<strong></strong><span class='muted'></span>";
+        btn.querySelector("strong").textContent = port.name;
+        btn.querySelector("span").textContent = port.port === data.active
+          ? (port.signal ? "On screen" : "No signal")
+          : (port.signal ? "Signal" : "No signal");
+        btn.addEventListener("click", () => switchKvm(port.port));
+        root.appendChild(btn);
+      }
+    }
+    async function refreshKvm(loadScreen) {
+      try {
+        const res = await fetch("/api/rack/kvm", { credentials: "include" });
+        if (res.status === 401) { location.href = loginUrl; return; }
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || "KVM unavailable");
+        renderKvm(data);
+        if (loadScreen) startKvmVideo();
+      } catch (ex) {
+        $("kvmImage").hidden = true;
+        $("kvmCanvas").hidden = true;
+        $("kvmEmpty").hidden = false;
+        $("kvmEmpty").textContent = ex.message || "KVM unavailable";
+      }
+    }
+    function annexbNals(buffer) {
+      const starts = [];
+      let i = 0;
+      while (i + 3 <= buffer.length) {
+        if (i + 4 <= buffer.length && buffer[i] === 0 && buffer[i + 1] === 0 && buffer[i + 2] === 0 && buffer[i + 3] === 1) {
+          starts.push({ at: i, size: 4 });
+          i += 4;
+        } else if (buffer[i] === 0 && buffer[i + 1] === 0 && buffer[i + 2] === 1) {
+          starts.push({ at: i, size: 3 });
+          i += 3;
+        } else {
+          i += 1;
+        }
+      }
+      const nals = [];
+      for (let n = 0; n < starts.length - 1; n++) {
+        nals.push(buffer.subarray(starts[n].at + starts[n].size, starts[n + 1].at));
+      }
+      const rest = starts.length ? buffer.subarray(starts[starts.length - 1].at) : buffer;
+      return { nals, rest };
+    }
+    function withStart(nal) {
+      const out = new Uint8Array(4 + nal.length);
+      out[3] = 1;
+      out.set(nal, 4);
+      return out;
+    }
+    function joinNals(parts) {
+      const chunks = parts.filter(Boolean).map(withStart);
+      const size = chunks.reduce((n, part) => n + part.length, 0);
+      const out = new Uint8Array(size);
+      let offset = 0;
+      for (const part of chunks) {
+        out.set(part, offset);
+        offset += part.length;
+      }
+      return out;
+    }
+    function startKvmVideo() {
+      if (state.view !== "viewer") return;
+      if (!window.VideoDecoder || !window.EncodedVideoChunk) {
+        loadKvmFrame();
+        return;
+      }
+      if (kvm.abort) kvm.abort.abort();
+      if (kvm.decoder) {
+        try { kvm.decoder.close(); } catch (_) {}
+      }
+      const canvas = $("kvmCanvas");
+      const ctx = canvas.getContext("2d");
+      const empty = $("kvmEmpty");
+      const abort = new AbortController();
+      kvm.abort = abort;
+      let sps = null;
+      let pps = null;
+      let ready = false;
+      let needKey = true;
+      let timestamp = 0;
+      const decoder = new VideoDecoder({
+        output(frame) {
+          if (canvas.width !== frame.displayWidth || canvas.height !== frame.displayHeight) {
+            canvas.width = frame.displayWidth;
+            canvas.height = frame.displayHeight;
+          }
+          ctx.drawImage(frame, 0, 0);
+          frame.close();
+          canvas.hidden = false;
+          $("kvmImage").hidden = true;
+          empty.hidden = true;
+        },
+        error() {
+          if (state.view === "viewer" && kvm.abort === abort) loadKvmFrame();
+        },
+      });
+      kvm.decoder = decoder;
+      (async () => {
+        try {
+          const res = await fetch("/api/rack/kvm/stream", { credentials: "include", signal: abort.signal });
+          if (res.status === 401) { location.href = loginUrl; return; }
+          if (!res.ok || !res.body) throw new Error("No signal");
+          const reader = res.body.getReader();
+          let pending = new Uint8Array();
+          while (state.view === "viewer" && kvm.abort === abort) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            const merged = new Uint8Array(pending.length + value.length);
+            merged.set(pending, 0);
+            merged.set(value, pending.length);
+            const parsed = annexbNals(merged);
+            pending = parsed.rest;
+            for (const nal of parsed.nals) {
+              if (!nal.length) continue;
+              const type = nal[0] & 0x1f;
+              if (type === 7) { sps = nal; continue; }
+              if (type === 8) { pps = nal; continue; }
+              if (type !== 1 && type !== 5) continue;
+              if (!ready) {
+                if (!sps) continue;
+                const hex = (n) => n.toString(16).padStart(2, "0");
+                decoder.configure({
+                  codec: "avc1." + hex(sps[1]) + hex(sps[2]) + hex(sps[3]),
+                  optimizeForLatency: true,
+                });
+                ready = true;
+              }
+              const key = type === 5;
+              if (needKey && !key) continue;
+              if (decoder.decodeQueueSize > 4 && !key) continue;
+              timestamp += 16667;
+              decoder.decode(new EncodedVideoChunk({
+                type: key ? "key" : "delta",
+                timestamp,
+                data: key ? joinNals([sps, pps, nal]) : withStart(nal),
+              }));
+              if (key) needKey = false;
+            }
+          }
+          if (state.view === "viewer" && kvm.abort === abort) {
+            kvm.frame = setTimeout(startKvmVideo, 400);
+          }
+        } catch (ex) {
+          if (abort.signal.aborted || state.view !== "viewer") return;
+          empty.hidden = false;
+          canvas.hidden = true;
+          empty.textContent = ex.message || "No signal";
+          kvm.frame = setTimeout(startKvmVideo, 800);
+        }
+      })();
+    }
+    function loadKvmFrame() {
+      if (state.view !== "viewer" || kvm.loading) return;
+      kvm.loading = true;
+      const img = $("kvmImage");
+      const empty = $("kvmEmpty");
+      const next = new Image();
+      const again = (delay) => {
+        kvm.loading = false;
+        if (state.view !== "viewer") return;
+        clearTimeout(kvm.frame);
+        kvm.frame = setTimeout(loadKvmFrame, delay);
+      };
+      next.onload = () => {
+        img.src = next.src;
+        img.hidden = false;
+        empty.hidden = true;
+        again(40);
+      };
+      next.onerror = async () => {
+        img.hidden = true;
+        empty.hidden = false;
+        try {
+          const res = await fetch("/api/rack/kvm/screen", { credentials: "include" });
+          const data = await res.json().catch(() => ({}));
+          empty.textContent = data.error || "No signal";
+        } catch (_) {
+          empty.textContent = "No signal";
+        }
+        again(700);
+      };
+      next.src = "/api/rack/kvm/screen?t=" + Date.now();
+    }
+    async function switchKvm(port) {
+      if (kvm.busy) return;
+      kvm.busy = true;
+      if (kvm.abort) kvm.abort.abort();
+      kvm.abort = null;
+      $("kvmEmpty").hidden = false;
+      $("kvmEmpty").textContent = "Switching…";
+      $("kvmImage").hidden = true;
+      $("kvmCanvas").hidden = true;
+      try {
+        const res = await fetch("/api/rack/kvm", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "include",
+          body: JSON.stringify({ port }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || "Could not switch port");
+        renderKvm(data);
+        startKvmVideo();
+      } catch (ex) {
+        $("kvmEmpty").textContent = ex.message || "Could not switch port";
+      }
+      kvm.busy = false;
+    }
+    function startKvm() {
+      stopKvm();
+      refreshKvm(true);
+      kvm.timer = setInterval(() => refreshKvm(false), 2000);
+    }
+    function closeViewer() {
+      state.viewing = 0;
+      clearInterval(openViewer.timer);
+      $("viewer").classList.remove("show");
+    }
+    function loadViewerFrame() {
+      if (!state.viewing) return;
+      const img = $("viewerImage");
+      const empty = $("viewerEmpty");
+      const next = new Image();
+      next.onload = () => {
+        img.src = next.src;
+        img.hidden = false;
+        empty.hidden = true;
+      };
+      next.onerror = async () => {
+        img.hidden = true;
+        empty.hidden = false;
+        try {
+          const res = await fetch("/api/rack/screen?vmid=" + state.viewing, { credentials: "include" });
+          const data = await res.json().catch(() => ({}));
+          empty.textContent = data.error || "Screen unavailable";
+        } catch (_) {
+          empty.textContent = "Screen unavailable";
+        }
+      };
+      next.src = "/api/rack/screen?vmid=" + state.viewing + "&t=" + Date.now();
+    }
+    function openViewer(vm) {
+      state.viewing = vm.vmid;
+      $("viewerTitle").textContent = vm.name;
+      $("viewerMeta").textContent = vm.screen === false
+        ? "This machine uses the rack GPU, so its screen is on its own display."
+        : "Live console";
+      $("viewerImage").hidden = true;
+      $("viewerEmpty").hidden = false;
+      $("viewerEmpty").textContent = vm.screen === false ? "No virtual screen on this machine." : "Opening screen…";
+      $("viewer").classList.add("show");
+      clearInterval(openViewer.timer);
+      if (vm.screen === false) return;
+      loadViewerFrame();
+      openViewer.timer = setInterval(loadViewerFrame, 2000);
+    }
+    $("viewerClose").addEventListener("click", closeViewer);
+    const start = new URLSearchParams(location.search).get("view");
+    showView(["machines", "viewer", "host"].includes(start) ? start : "tablet");
+    if (start === "proxmox" || start === "manager") {
+      history.replaceState(null, "", location.pathname);
+      navigate(start);
+    }
+    tick();
+    setInterval(tick, 15000);
+    refresh();
+    setInterval(() => refresh(false), 8000);
+  </script>
+<script src="/static/rack-dock.js"></script>
+</body>
+</html>

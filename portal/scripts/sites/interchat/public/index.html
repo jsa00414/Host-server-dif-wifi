@@ -1,0 +1,495 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ɨռȶɛʀчат</title><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css?v=60">
+<script>
+try{if(localStorage.getItem('vault'))document.documentElement.classList.add('boot-pending')}catch(e){}
+</script></head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" class="iconSprite" aria-hidden="true">
+  <symbol id="i-chat" viewBox="0 0 24 24"><path d="M5 6.2A2.7 2.7 0 0 1 7.7 3.5h8.6A2.7 2.7 0 0 1 19 6.2v6.1a2.7 2.7 0 0 1-2.7 2.7H10l-4.2 3.4V15H7.7A2.7 2.7 0 0 1 5 12.3z"/></symbol>
+  <symbol id="i-invite" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3.8 18.2c.5-2.8 2.6-4.4 5.2-4.4 1.5 0 2.8.5 3.8 1.4"/><path d="M16.5 11.5v6M13.5 14.5h6"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><path d="M7.2 3.8h2.4l1.2 3.4-1.6 1.2a12.5 12.5 0 0 0 6.4 6.4l1.2-1.6 3.4 1.2v2.4c0 .9-.7 1.7-1.6 1.8A15.8 15.8 0 0 1 3.4 5.4c.1-.9.9-1.6 1.8-1.6z"/></symbol>
+  <symbol id="i-phone-down" viewBox="0 0 24 24"><path d="M4.2 14.2c4.8-4.2 10.8-4.2 15.6 0"/><path d="M7.2 15.6 5.4 18.4"/><path d="M16.8 15.6 18.6 18.4"/></symbol>
+  <symbol id="i-video" viewBox="0 0 24 24"><rect x="3.5" y="7" width="11.5" height="10" rx="2"/><path d="m15 10.2 5-2.4v8.4l-5-2.4z"/></symbol>
+  <symbol id="i-video-off" viewBox="0 0 24 24"><path d="M3.5 8.2A2 2 0 0 1 5.5 7H13v8.8"/><path d="m15 10.2 5-2.4v8.4l-5-2.4z"/><path d="m4 4 16 16"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3.5 19 6.2v5.3c0 4.3-2.8 7.3-7 8.9-4.2-1.6-7-4.6-7-8.9V6.2z"/><path d="m9.2 12 1.9 1.9 3.8-3.8"/></symbol>
+  <symbol id="i-admin" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7.2" height="7.2" rx="1.6"/><rect x="13.3" y="3.5" width="7.2" height="7.2" rx="1.6"/><rect x="3.5" y="13.3" width="7.2" height="7.2" rx="1.6"/><rect x="13.3" y="13.3" width="7.2" height="7.2" rx="1.6"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3.5v2.2M12 18.3v2.2M4.8 6.4l1.6 1.6M17.6 16l1.6 1.6M3.5 12h2.2M18.3 12h2.2M4.8 17.6l1.6-1.6M17.6 8l1.6-1.6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5.5" y="10.5" width="13" height="9" rx="2"/><path d="M8.2 10.5V8a3.8 3.8 0 0 1 7.6 0v2.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="m16 16 4 4"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5 8 12l7 7"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><circle cx="12" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="18" r="1.3" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-attach" viewBox="0 0 24 24"><path d="M8.5 12.5 14 7a3 3 0 0 1 4.2 4.2l-7.4 7.4a4.2 4.2 0 0 1-6-6l7.1-7.1"/></symbol>
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3.5" width="6" height="10" rx="3"/><path d="M6.5 11.5a5.5 5.5 0 0 0 11 0"/><path d="M12 17v3.5"/></symbol>
+  <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="M9 8.2V7a3 3 0 0 1 5.6-1.5"/><path d="M15 11.2V13a3 3 0 0 1-4.4 2.6"/><path d="M6.5 11.5a5.5 5.5 0 0 0 8.7 4.4"/><path d="M12 17v3.5"/><path d="m4 4 16 16"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M4.5 12 19 5.5 14.2 19l-2.4-5.3z"/><path d="M11.8 13.7 19 5.5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2-4.9"/><path d="M19 5.5V10h-4.5"/></symbol>
+  <symbol id="i-flip" viewBox="0 0 24 24"><path d="M7 7h7.5A3.5 3.5 0 0 1 18 10.5V12"/><path d="m15.5 5 2.5 2.5L15.5 10"/><path d="M17 17H9.5A3.5 3.5 0 0 1 6 13.5V12"/><path d="m8.5 19-2.5-2.5L8.5 14"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3"/><path d="M3.8 18.5c.6-2.6 2.6-4 5.2-4s4.6 1.4 5.2 4"/><circle cx="16.2" cy="9.5" r="2.4"/><path d="M15.2 14.6c1.8.3 3.2 1.5 3.8 3.9"/></symbol>
+  <symbol id="i-call-accept" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M6.6 3.4c.5-.5 1.3-.6 1.9-.2l2.2 1.5c.6.4.8 1.2.5 1.9l-.8 1.7a1.2 1.2 0 0 0 .3 1.4 11.2 11.2 0 0 0 4.6 4.6c.5.3 1.1.2 1.4-.3l1.7-.8c.7-.3 1.5-.1 1.9.5l1.5 2.2c.4.6.3 1.4-.2 1.9l-1.3 1.3c-.7.7-1.7 1-2.7.7A16.8 16.8 0 0 1 4.2 6.4c-.3-1 0-2 .7-2.7z"/></symbol>
+  <symbol id="i-call-end" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.956.956 0 0 1 0-1.36C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28a11.3 11.3 0 0 0-2.67-1.85.99.99 0 0 1-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z"/></symbol>
+  <symbol id="i-call-mic" viewBox="0 0 24 24"><rect x="9" y="3.2" width="6" height="10.2" rx="3" fill="currentColor" stroke="none"/><path d="M6.4 11.6a5.6 5.6 0 0 0 11.2 0" fill="none"/><path d="M12 17.2v3.2" fill="none"/></symbol>
+  <symbol id="i-call-mic-off" viewBox="0 0 24 24"><path d="M9 8V7a3 3 0 0 1 5.7-1.3" fill="none"/><path d="M15 11.4V13a3 3 0 0 1-4.6 2.5" fill="none"/><path d="M6.4 11.6a5.6 5.6 0 0 0 8.8 4.5" fill="none"/><path d="M12 17.2v3.2" fill="none"/><path d="m4.2 4.2 15.6 15.6" fill="none"/></symbol>
+  <symbol id="i-call-video" viewBox="0 0 24 24"><rect x="3.2" y="7" width="11.2" height="10" rx="2.2" fill="currentColor" stroke="none"/><path fill="currentColor" stroke="none" d="m15.2 10.1 5.2-2.6v9l-5.2-2.6z"/></symbol>
+  <symbol id="i-call-video-off" viewBox="0 0 24 24"><path d="M3.4 8.4A2 2 0 0 1 5.4 7H13v8.6" fill="none"/><path d="m15.2 10.1 5.2-2.6v9l-5.2-2.6z" fill="none"/><path d="m4 4 16 16" fill="none"/></symbol>
+  <symbol id="i-call-flip" viewBox="0 0 24 24"><path d="M7.2 8.2h6.4A3.2 3.2 0 0 1 16.8 11v.6" fill="none"/><path d="m14.6 6.2 2.6 2.4-2.6 2.4" fill="none"/><path d="M16.8 15.8h-6.4A3.2 3.2 0 0 1 7.2 13v-.6" fill="none"/><path d="m9.4 17.8-2.6-2.4 2.6-2.4" fill="none"/></symbol>
+</svg>
+
+<!-- LOGIN -->
+<section id="auth" class="loginPage">
+  <div class="loginTop"><div class="brand"><span class="brandIcon"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg></span><span>ɨռȶɛʀчат</span></div><p class="tagline">Private by design. Simple by default.</p></div>
+  <div class="loginCard">
+    <div class="loginHero">
+      <h1>Message privately.</h1>
+      <p>End-to-end encrypted chats, groups, files, voice notes and calls — on web and phone.</p>
+      <ul class="features">
+        <li><svg class="icon" aria-hidden="true"><use href="#i-shield"></use></svg> Private keys never leave your device</li>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg> Encrypted group chats</li>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg> Peer-to-peer audio &amp; video calls</li>
+        <li><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg> Disappearing messages</li>
+      </ul>
+      <p class="small">The server relays ciphertext only. It cannot read your messages.</p>
+    </div>
+    <div class="authCard">
+      <div class="tabs" role="tablist">
+        <button id="tabSignIn" class="tab active" type="button">Sign in</button>
+        <button id="tabCreate" class="tab" type="button">Create account</button>
+      </div>
+      <p id="authError" class="error hidden" role="alert"></p>
+      <p id="authNotice" class="notice hidden"></p>
+
+      <form id="signInForm" autocomplete="on">
+        <label>Username<input id="loginUsername" autocomplete="username" placeholder="alice" required></label>
+        <label>Passphrase
+          <span class="passRow"><input id="loginPassphrase" type="password" autocomplete="current-password" required>
+          <button type="button" class="ghost togglePass" data-target="loginPassphrase">Show</button></span></label>
+        <p id="capsWarning" class="small hidden">⚠️ Caps Lock is on</p>
+        <label class="check"><input type="checkbox" id="rememberMe" checked> Stay signed in on this device (skip passphrase after reload)</label>
+        <details><summary>Advanced: server</summary>
+          <label>Server URL (leave blank for this website)<input id="server" placeholder="https://your-server.example"></label></details>
+        <button id="signInBtn" class="primary" type="submit">Sign in &amp; unlock</button>
+        <button id="forgotBtn" class="linkBtn" type="button">Forgot passphrase?</button>
+        <div id="forgotPanel" class="hidden">
+          <p class="small">There is no password reset — your passphrase decrypts your identity on this device, and the server never had it. Your options:</p>
+          <ol class="small"><li>Import your encrypted backup file below, then sign in with its passphrase.</li>
+          <li>Or create a new account with a new username. The old username cannot be reclaimed on this server without its backup.</li></ol>
+        </div>
+      </form>
+
+      <form id="createForm" class="hidden" autocomplete="on" novalidate>
+        <ol class="steps" aria-label="Signup progress">
+          <li class="stepTab active" data-step="1"><span class="stepNum">1</span> Invite</li>
+          <li class="stepArrow">➜</li>
+          <li class="stepTab" data-step="2"><span class="stepNum">2</span> Profile</li>
+          <li class="stepArrow">➜</li>
+          <li class="stepTab" data-step="3"><span class="stepNum">3</span> Passphrase</li>
+          <li class="stepArrow">➜</li>
+          <li class="stepTab" data-step="4"><span class="stepNum">4</span> Done</li>
+        </ol>
+
+        <fieldset class="signupStep" data-step="1">
+          <legend id="inviteLegend">Enter your invite code</legend>
+          <p class="small" id="inviteIntro">ɨռȶɛʀчат is invite-only. Ask someone who already has an account for a code.</p>
+          <label>Invite code
+            <span class="passRow"><input id="inviteCode" placeholder="INTER-XXXX-XXXX" autocomplete="off" style="text-transform:uppercase">
+            <button type="button" class="ghost" id="checkInvite">Check</button></span></label>
+          <p id="inviteHint" class="small">Codes look like INTER-XXXX-XXXX and work once.</p>
+        </fieldset>
+
+        <fieldset class="signupStep hidden" data-step="2">
+          <legend>👤 Set up your profile</legend>
+          <div class="profileRow">
+            <span id="avatarPreview" class="avatarPreview">🦊</span>
+            <div class="profileFields">
+              <label>Display name <span class="small">(optional)</span><input id="displayName" placeholder="Alice" maxlength="40"></label>
+              <label>Avatar
+                <select id="avatar"><option>🦊</option><option>🐼</option><option>🦉</option><option>🐙</option><option>🚀</option><option>🌿</option><option>⚡</option><option>💬</option><option>🛠️</option></select></label>
+            </div>
+          </div>
+          <label>Username<input id="newUsername" autocomplete="username" placeholder="alice"></label>
+          <p id="usernameHint" class="small">3–32 characters: letters, numbers, _ . -</p>
+        </fieldset>
+
+        <fieldset class="signupStep hidden" data-step="3">
+          <legend>Choose a passphrase</legend>
+          <p class="small">This encrypts your identity on this device. There is no reset — a long passphrase of several words is best.</p>
+          <label>Passphrase
+            <span class="passRow"><input id="newPassphrase" type="password" autocomplete="new-password">
+            <button type="button" class="ghost togglePass" data-target="newPassphrase">Show</button></span></label>
+          <div class="strength"><div id="strengthBar"></div></div><p id="strengthText" class="small"></p>
+          <label>Confirm passphrase<input id="confirmPassphrase" type="password" autocomplete="new-password"></label>
+          <label class="check"><input type="checkbox" id="understand"> I understand: if I forget my passphrase and lose my backup, my account and history cannot be recovered.</label>
+        </fieldset>
+
+        <fieldset class="signupStep hidden" data-step="4">
+          <legend>✅ Review &amp; create</legend>
+          <div id="reviewBox" class="reviewBox"></div>
+          <p class="small">Your keys are generated on this device. The server only receives your public key and profile.</p>
+          <button id="createBtn" class="primary" type="submit">Create my account</button>
+        </fieldset>
+
+        <div class="stepNav">
+          <button type="button" id="stepBack" class="ghost hidden">Back</button>
+          <span id="stepCount" class="small">Step 1 of 4</span>
+          <button type="button" id="stepNext">Next →</button>
+        </div>
+      </form>
+
+      <hr>
+      <div class="row wrap"><button id="exportVault" class="ghost" type="button">Export encrypted backup</button>
+        <label class="ghost fileBtn">Import backup<input id="importVault" type="file" accept="application/json" hidden></label></div>
+      <p class="small">Identity keys are generated on this device and encrypted with your passphrase.</p>
+      <p class="versionBadge">ɨռȶɛʀчат · incoming call · v25</p>
+    </div>
+  </div>
+</section>
+
+<!-- APP SHELL -->
+<section id="app" class="appShell hidden">
+  <nav class="rail" aria-label="Main">
+    <button id="railChats" class="railBtn active" title="Chats" type="button"><svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg></button>
+    <button id="railContacts" class="railBtn" title="Contacts" type="button"><svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg></button>
+    <button id="railInvites" class="railBtn" title="Invites" type="button"><svg class="icon" aria-hidden="true"><use href="#i-invite"></use></svg></button>
+    <button id="adminBtn" class="railBtn hidden" title="Admin dashboard" type="button"><svg class="icon" aria-hidden="true"><use href="#i-admin"></use></svg></button>
+    <button id="railSettings" class="railBtn" title="Settings" type="button"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg></button>
+    <div class="railSpacer"></div>
+    <button id="lock" class="railBtn" title="Lock app" type="button"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg></button>
+  </nav>
+  <aside class="sidebar">
+    <div id="chatsView" class="sideView">
+      <header class="appBar">
+        <div class="appBarBrand"><span>ɨռȶɛʀчат</span></div>
+        <div class="appBarActions">
+          <span id="adminBadge" class="adminBadge hidden"><svg class="icon" aria-hidden="true"><use href="#i-admin"></use></svg> Admin</span>
+          <span id="myAvatar" class="myAvatar" title="Your profile">💬</span>
+        </div>
+      </header>
+      <div class="meLine"><span id="status" class="profileText"></span></div>
+      <div class="sideSearch">
+        <span class="searchIcon"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg></span>
+        <input id="chatSearch" placeholder="Search">
+      </div>
+      <div class="chatsHead">
+        <h1 class="chatsTitle">Chats</h1>
+        <span id="chatsCount" class="chatsCount"></span>
+      </div>
+      <div id="contacts" class="chatList"></div>
+      <button id="fabNew" class="fab" type="button" title="New chat" aria-label="New chat"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></button>
+    </div>
+    <div id="contactsView" class="sideView hidden">
+      <header class="appBar contactsBar">
+        <div>
+          <div class="appBarBrand"><span>Contacts</span></div>
+          <p class="contactsLead">People you can message privately.</p>
+        </div>
+        <span id="contactsCount" class="contactsCount"></span>
+      </header>
+      <div class="sideSearch">
+        <span class="searchIcon"><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg></span>
+        <input id="contactSearch" placeholder="Search contacts">
+      </div>
+      <section class="contactAddCard">
+        <h2>Add a contact</h2>
+        <form id="addContactForm" class="addContactForm">
+          <span class="atSign">@</span>
+          <input id="contactBookName" placeholder="username" autocomplete="off">
+          <button id="contactBookAdd" type="submit">Add</button>
+        </form>
+        <p id="contactBookHint" class="small contactBookHint"></p>
+      </section>
+      <div id="contactBook" class="contactBook"></div>
+    </div>
+    <div id="invitesView" class="sideView hidden">
+      <header class="appBar">
+        <div class="appBarBrand"><span>ɨռȶɛʀчат</span></div>
+        <div class="appBarActions">
+          <span class="adminBadge">Invites</span>
+        </div>
+      </header>
+      <div class="inviteIntro">
+        <h1>Invite someone</h1>
+        <p>Send a one-time code. It works for one account and expires in 7 days.</p>
+      </div>
+      <section class="inviteStage">
+        <button id="makeInvite" type="button">Generate invite code</button>
+        <div id="newInvite" class="inviteCodePanel hidden">
+          <p class="inviteShareLabel">New code</p>
+          <div id="inviteCodeOut" class="inviteCodeText"></div>
+          <div class="inviteShareActions">
+            <button id="copyInvite" type="button">Copy</button>
+            <button id="shareInvite" class="ghost" type="button">Share</button>
+          </div>
+        </div>
+      </section>
+      <div id="myInvites" class="inviteHistory"></div>
+    </div>
+    <div id="settingsView" class="sideView hidden">
+      <div id="settingsHome">
+        <header class="appBar">
+          <div class="appBarBrand"><span>Settings</span></div>
+        </header>
+        <button id="settingsProfileOpen" class="settingsProfileBtn" type="button">
+          <span id="settingsAvatar" class="myAvatar">💬</span>
+          <span>
+            <strong id="settingsName">@username</strong>
+            <span id="settingsRole" class="small">Member</span>
+          </span>
+          <span class="settingsChevron">›</span>
+        </button>
+        <div class="settingsGroup">
+          <button class="settingsRow" type="button" data-settings="account"><span>Account</span><span class="small">Passphrase and backup</span><span class="settingsChevron">›</span></button>
+          <button class="settingsRow" type="button" data-settings="privacy"><span>Privacy</span><span class="small">Blocked contacts and receipts</span><span class="settingsChevron">›</span></button>
+          <button class="settingsRow" type="button" data-settings="chats"><span>Chats</span><span class="small">Disappearing messages</span><span class="settingsChevron">›</span></button>
+          <button class="settingsRow" type="button" data-settings="notifications"><span>Notifications</span><span class="small">Messages and calls</span><span class="settingsChevron">›</span></button>
+          <button class="settingsRow" type="button" data-settings="storage"><span>Storage</span><span class="small">Chats saved on this device</span><span class="settingsChevron">›</span></button>
+        </div>
+        <div class="settingsGroup">
+          <button class="settingsRow" type="button" data-settings="invite"><span>Invite a friend</span><span class="settingsChevron">›</span></button>
+          <button class="settingsRow" type="button" data-settings="help"><span>Help</span><span class="small">How encryption works</span><span class="settingsChevron">›</span></button>
+          <button id="settingsAdmin" class="settingsRow hidden" type="button"><span>Admin dashboard</span><span class="settingsChevron">›</span></button>
+        </div>
+        <button id="settingsLock" class="settingsLockBtn" type="button">Lock app</button>
+      </div>
+      <div id="settingsPage" class="hidden">
+        <header class="settingsPageBar">
+          <button id="settingsBack" class="iconBtn" type="button" aria-label="Back"><svg class="icon" aria-hidden="true"><use href="#i-back"></use></svg></button>
+          <strong id="settingsPageTitle">Settings</strong>
+        </header>
+        <section class="settingsCard settingsPanel hidden" data-page="profile">
+          <div class="settingsProfile">
+            <span id="settingsAvatarEdit" class="myAvatar">💬</span>
+            <div>
+              <strong id="settingsNameEdit">@username</strong>
+              <p class="small">Username cannot be changed</p>
+            </div>
+          </div>
+          <label>Username<input id="settingsUsername" readonly></label>
+          <label>Display name<input id="settingsDisplayName" maxlength="40" autocomplete="nickname"></label>
+          <label>Avatar
+            <select id="settingsAvatarPick"><option>🦊</option><option>🐼</option><option>🦉</option><option>🐙</option><option>🚀</option><option>🌿</option><option>⚡</option><option>💬</option><option>🛠️</option></select>
+          </label>
+          <button id="saveProfileBtn" type="button">Save profile</button>
+          <p id="profileHint" class="small"></p>
+        </section>
+        <section class="settingsCard settingsPanel hidden" data-page="account">
+          <h2>Passphrase</h2>
+          <p class="small">This unlocks your encrypted account on this device.</p>
+          <label>Current passphrase<input id="curPass" type="password" autocomplete="current-password"></label>
+          <label>New passphrase<input id="newPass" type="password" autocomplete="new-password"></label>
+          <label>Confirm new passphrase<input id="newPass2" type="password" autocomplete="new-password"></label>
+          <button id="changePassBtn" type="button">Change passphrase</button>
+          <p id="changePassHint" class="small"></p>
+          <button id="settingsExport" class="ghost" type="button">Export encrypted backup</button>
+        </section>
+        <section class="settingsCard settingsPanel hidden" data-page="privacy">
+          <label class="settingsSwitch"><span><strong>Read receipts</strong><span class="small">Let people see when you have read their messages.</span></span><input id="prefReceipts" type="checkbox"></label>
+          <h2>Blocked contacts</h2>
+          <div id="blockedList" class="blockedList"></div>
+        </section>
+        <section class="settingsCard settingsPanel hidden" data-page="chats">
+          <label>Default disappearing messages
+            <select id="prefDisappear"><option value="0">Off</option><option value="10">10 seconds</option><option value="60">1 minute</option><option value="3600">1 hour</option></select>
+          </label>
+          <p class="small">New chats start with this timer. You can still change it inside a chat.</p>
+        </section>
+        <section class="settingsCard settingsPanel hidden" data-page="notifications">
+          <label class="settingsSwitch"><span><strong>Message notifications</strong><span class="small">Show alerts for new messages and calls.</span></span><input id="prefNotify" type="checkbox"></label>
+          <p id="notifyHint" class="small"></p>
+        </section>
+        <section class="settingsCard settingsPanel hidden" data-page="storage">
+          <div id="storageStats" class="storageStats"></div>
+        </section>
+        <section class="settingsCard settingsPanel hidden" data-page="help">
+          <h2>Private by design</h2>
+          <p class="small">Messages, files, and calls are encrypted on your device. The server only relays ciphertext and cannot read your chats.</p>
+          <p class="small">Your passphrase unlocks this device. There is no reset, so keep an encrypted backup.</p>
+        </section>
+      </div>
+    </div>
+</aside>
+
+  <main class="chatPane">
+    <div class="chatHeader">
+      <button id="backBtn" class="iconBtn backBtn" title="Back"><svg class="icon" aria-hidden="true"><use href="#i-back"></use></svg></button>
+      <div id="chatAvatar" class="chatAvatar hidden" aria-hidden="true">💬</div>
+      <div class="chatHeadText">
+        <div id="chatTitle">ɨռȶɛʀчат</div>
+        <div id="chatSubtitle" class="small">Select a chat to start messaging</div>
+        <div id="typing" class="small typing"></div>
+      </div>
+      <div class="headActions">
+        <button id="audioCall" class="iconBtn" title="Audio call" disabled><svg class="icon" aria-hidden="true"><use href="#i-phone"></use></svg></button>
+        <button id="videoCall" class="iconBtn" title="Video call" disabled><svg class="icon" aria-hidden="true"><use href="#i-video"></use></svg></button>
+        <details class="menu"><summary class="iconBtn" title="More"><svg class="icon" aria-hidden="true"><use href="#i-more"></use></svg></summary>
+          <div class="menuBody">
+            <button id="connectP2P" class="ghost" type="button" disabled>Connect peer-to-peer</button>
+            <label class="small">Disappearing messages
+              <select id="disappear"><option value="0">Off</option><option value="10">10 seconds</option><option value="60">1 minute</option><option value="3600">1 hour</option></select></label>
+            <input id="search" placeholder="Search in this chat">
+            <button id="blockBtn" class="ghost hidden">Block</button>
+            <button id="deleteChatBtn" class="ghost dangerText" type="button">Delete chat</button>
+            <p id="p2pStatus" class="small">Relay mode: server carries ciphertext only</p>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <div id="messages" class="messages">
+      <div class="welcome">
+        <div class="welcomeIcon"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg></div>
+        <h2>Your messages are end-to-end encrypted</h2>
+        <p>Select a chat on the left, or start a new one by username.<br>Click any message to react, reply, or delete it.</p>
+      </div>
+    </div>
+
+    <p id="replyBar" class="replyBar hidden"></p>
+    <div class="composer">
+      <label class="iconBtn fileBtn" title="Photo" aria-label="Send photo"><svg class="icon" aria-hidden="true"><use href="#i-attach"></use></svg><input id="fileInput" type="file" accept="image/*,*/*" multiple hidden></label>
+      <input id="text" placeholder="Type a message" disabled>
+      <button id="record" class="iconBtn" title="Voice note" disabled><svg class="icon" aria-hidden="true"><use href="#i-mic"></use></svg></button>
+      <button id="send" class="sendBtn" title="Send" disabled><svg class="icon" aria-hidden="true"><use href="#i-send"></use></svg></button>
+    </div>
+  </main>
+
+
+  <div id="actionSheet" class="sheetBackdrop hidden">
+    <div class="sheet actionSheet" role="dialog" aria-label="Actions">
+      <div class="sheetHead"><h2 id="actionTitle">Message</h2><button id="actionClose" class="iconBtn" type="button"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
+      <div id="reactionBar" class="reactionBar hidden" aria-label="Reactions"></div>
+      <div id="actionButtons" class="actionButtons"></div>
+    </div>
+  </div>
+
+  <div id="composeSheet" class="sheetBackdrop hidden">
+    <div class="sheet composeSheet" role="dialog" aria-label="New chat">
+      <div class="sheetHead">
+        <div>
+          <h2>New message</h2>
+          <p class="composeLead">Start a private chat or a group.</p>
+        </div>
+        <button id="composeClose" class="iconBtn" type="button" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+      </div>
+      <section class="composeCard">
+        <h3>Chat by username</h3>
+        <form id="composeChatForm" class="composeUserRow">
+          <span class="composeField">
+            <span class="atSign">@</span>
+            <input id="contactName" placeholder="username" autocomplete="off" autocapitalize="off" spellcheck="false">
+          </span>
+          <button id="addContact" type="submit">Chat</button>
+        </form>
+        <div id="composeContacts" class="composeContacts"></div>
+      </section>
+      <section class="composeCard">
+        <h3>New group</h3>
+        <input id="groupName" placeholder="Group name" autocomplete="off">
+        <input id="groupMembers" placeholder="Members: bob, carol" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <button id="createGroup" type="button">Create group</button>
+        <p class="small">Separate usernames with commas. The group key is encrypted for each member.</p>
+      </section>
+      <p id="composeHint" class="composeHint hidden" role="alert"></p>
+    </div>
+  </div>
+  <section id="dashboard" class="dashboard hidden" aria-label="Admin dashboard">
+    <div class="dashHeader">
+      <div><h2>Admin dashboard</h2><p class="small">ɨռȶɛʀчат server overview. Message contents stay end-to-end encrypted — admins see accounts and metadata only, never message text.</p></div>
+      <div class="row"><button id="dashRefresh" class="ghost" type="button"><svg class="icon" aria-hidden="true"><use href="#i-refresh"></use></svg> Refresh</button>
+      <button id="dashClose" type="button"><svg class="icon" aria-hidden="true"><use href="#i-back"></use></svg> Back to chats</button></div>
+    </div>
+    <div id="statCards" class="statCards"></div>
+    <div class="dashGrid">
+      <div class="dashCard wide">
+        <h3>Users by username</h3>
+        <input id="adminUserSearch" placeholder="Search @username…" autocomplete="off">
+        <div class="tableWrap"><table class="dashTable"><thead><tr>
+          <th>Username</th><th>Role</th><th>Status</th><th>Invited by</th><th>Joined</th><th>Actions</th>
+        </tr></thead><tbody id="adminUsers"></tbody></table></div>
+        <div id="adminUserCards" class="adminUserCards"></div>
+      </div>
+      <div class="dashCard">
+        <h3>Broadcast announcement</h3>
+        <p class="small">Sent as an encrypted message to every member.</p>
+        <textarea id="broadcastText" rows="4" placeholder="Announcement for everyone…"></textarea>
+        <button id="broadcastBtn" type="button">Send to all members</button>
+        <p id="broadcastHint" class="small"></p>
+      </div>
+      <div class="dashCard">
+        <h3>All invite codes</h3>
+        <div id="adminInvites" class="small dashList"></div>
+      </div>
+      <div class="dashCard wide">
+        <h3>Recent admin activity</h3>
+        <div id="adminAudit" class="small dashList"></div>
+      </div>
+    </div>
+  </section>
+
+  <nav id="bottomNav" class="bottomNav" aria-label="Mobile navigation">
+    <button type="button" class="bottomNavBtn active" data-view="chats"><svg class="icon" aria-hidden="true"><use href="#i-chat"></use></svg>Chats</button>
+    <button type="button" class="bottomNavBtn" data-view="contacts"><svg class="icon" aria-hidden="true"><use href="#i-users"></use></svg>Contacts</button>
+    <button type="button" class="bottomNavBtn" data-view="invites"><svg class="icon" aria-hidden="true"><use href="#i-invite"></use></svg>Invites</button>
+    <button type="button" class="bottomNavBtn" data-view="settings"><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>Settings</button>
+    <button type="button" id="bottomAdminBtn" class="bottomNavBtn hidden" data-view="admin"><svg class="icon" aria-hidden="true"><use href="#i-admin"></use></svg>Admin</button>
+  </nav>
+
+  <div id="callView" class="callView hidden" role="dialog" aria-modal="true" aria-label="Call">
+    <video id="remoteVideo" autoplay playsinline></video>
+    <div class="callShade"></div>
+    <div class="callTop">
+      <span class="callBrand"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg> ɨռȶɛʀчат · encrypted</span>
+      <span id="callTimer" class="callTimer hidden">00:00</span>
+    </div>
+    <div id="callCenter" class="callCenter">
+      <div id="callAvatar" class="callAvatar">💬</div>
+      <div id="callName" class="callName">@username</div>
+      <div id="callStatus" class="callStatus"><svg class="icon" id="callKindIcon" aria-hidden="true"><use href="#i-call-accept"></use></svg><span id="callStatusText">Calling…</span></div>
+    </div>
+    <video id="localVideo" autoplay playsinline muted></video>
+    <div id="incomingActions" class="callActions hidden">
+      <div class="callAction">
+        <button id="declineCall" class="callBtn decline" type="button" title="Decline" aria-label="Decline"><svg class="icon callIcon" aria-hidden="true"><use href="#i-call-end"></use></svg></button>
+        <span>Decline</span>
+      </div>
+      <div class="callAction">
+        <button id="acceptCall" class="callBtn accept" type="button" title="Accept" aria-label="Accept"><svg class="icon callIcon" aria-hidden="true"><use href="#i-call-accept"></use></svg></button>
+        <span>Accept</span>
+      </div>
+    </div>
+    <div id="callControls" class="callControls">
+      <div class="callAction">
+        <button id="muteBtn" class="callBtn" type="button" title="Mute" aria-label="Mute"><span class="callIcon" id="muteIcon"><svg class="icon" aria-hidden="true"><use href="#i-call-mic"></use></svg></span></button>
+        <span id="muteLabel">Mute</span>
+      </div>
+      <div class="callAction" id="cameraAction">
+        <button id="cameraBtn" class="callBtn" type="button" title="Camera" aria-label="Camera"><span class="callIcon" id="cameraIcon"><svg class="icon" aria-hidden="true"><use href="#i-call-video"></use></svg></span></button>
+        <span>Camera</span>
+      </div>
+      <div class="callAction" id="flipAction">
+        <button id="flipBtn" class="callBtn" type="button" title="Flip camera" aria-label="Flip camera"><svg class="icon callIcon" aria-hidden="true"><use href="#i-call-flip"></use></svg></button>
+        <span>Flip</span>
+      </div>
+      <div class="callAction">
+        <button id="hangup" class="callBtn hangupBtn" type="button" title="Hang up" aria-label="End"><svg class="icon callIcon" aria-hidden="true"><use href="#i-call-end"></use></svg></button>
+        <span>End</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+  <div id="photoSheet" class="sheetBackdrop hidden">
+    <div class="sheet photoSheet" role="dialog" aria-label="Send photo">
+      <div class="sheetHead"><h2 id="photoSheetTitle">Send photo</h2><button id="photoCancel" class="iconBtn" type="button" aria-label="Cancel"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button></div>
+      <img id="photoPreview" alt="Photo preview">
+      <input id="photoCaption" placeholder="Add a caption" maxlength="200">
+      <p id="photoHint" class="small"></p>
+      <button id="photoSend" type="button">Send photo</button>
+    </div>
+  </div>
+  <div id="photoViewer" class="photoViewer hidden" role="dialog" aria-label="Photo">
+    <button id="photoViewerClose" class="iconBtn" type="button" aria-label="Close"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+    <img id="photoViewerImg" alt="Photo">
+  </div>
+
+<script src="app.js?v=60"></script></body></html>

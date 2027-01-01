@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.proxmox.vps-tunnel</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/var/jb/usr/bin/ssh</string>
+    <string>-N</string>
+    <string>-F</string><string>/dev/null</string>
+    <string>-L</string><string>127.0.0.1:3130:127.0.0.1:3130</string>
+    <string>-i</string><string>/var/jb/var/mobile/.ssh/vps_proxy_ed25519</string>
+    <string>-o</string><string>IdentitiesOnly=yes</string>
+    <string>-o</string><string>BatchMode=yes</string>
+    <string>-o</string><string>StrictHostKeyChecking=yes</string>
+    <string>-o</string><string>UserKnownHostsFile=/var/jb/var/mobile/.ssh/vps_known_hosts</string>
+    <string>-o</string><string>ServerAliveInterval=30</string>
+    <string>-o</string><string>ServerAliveCountMax=3</string>
+    <string>-o</string><string>ExitOnForwardFailure=yes</string>
+    <string>phoneproxy@74.208.76.213</string>
+  </array>
+  <key>UserName</key><string>mobile</string>
+  <key>EnvironmentVariables</key>
+  <dict><key>HOME</key><string>/var/jb/var/mobile</string></dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>15</integer>
+  <key>StandardErrorPath</key><string>/var/jb/var/squid/vps-tunnel.err</string>
+  <key>StandardOutPath</key><string>/var/jb/var/squid/vps-tunnel.out</string>
+</dict>
+</plist>

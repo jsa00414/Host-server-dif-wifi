@@ -1,0 +1,9 @@
+[Unit]
+Description=Fail over to the iPhone USB hotspot when the LAN path is down
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/iphone-tether-watch.sh
+Nice=10

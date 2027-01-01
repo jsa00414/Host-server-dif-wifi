@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+  <title>Phone Gateway</title>
+  <meta name="theme-color" content="#06110d" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Gateway" />
+  <link rel="manifest" href="/static/sms-app.webmanifest?v=1" />
+  <link rel="apple-touch-icon" href="/static/sms-app-icon-180.png" />
+  <link rel="icon" type="image/png" href="/static/sms-app-icon-192.png" />
+  <style>
+    :root {
+      --bg: #06110d; --panel: #0d1c16; --panel2: #12271f; --line: #1f3a2e;
+      --text: #e8f3ee; --muted: #8aa89a; --accent: #3ddc97; --accent-ink: #04140c;
+      --danger: #ff6b6b; --warn: #ffc857;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body { margin: 0; background: var(--bg); color: var(--text); }
+    body {
+      font: 16px/1.4 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif;
+      min-height: 100vh; min-height: 100dvh;
+      padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    }
+    .app { max-width: 560px; margin: 0 auto; padding: 14px 16px 96px; }
+    header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding: 6px 0 14px; }
+    header > div:first-child { min-width: 0; }
+    h1 { font-size: 20px; margin: 0; letter-spacing: .2px; }
+    .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .pill { display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px; border-radius: 999px;
+      background: var(--panel); border: 1px solid var(--line); font-size: 13px; color: var(--muted); white-space: nowrap; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+    .pill.ok .dot { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+    .pill.ok { color: var(--text); }
+    .pill.bad .dot { background: var(--danger); }
+    .pill.sleep .dot { background: #e6c15a; }
+    .pill.sleep { color: var(--text); }
+    .banner.sleep { background: #0d2419; border-color: #1d5c40; color: var(--text); }
+    .banner { display: none; margin: 0 0 12px; padding: 10px 12px; border-radius: 12px; font-size: 13px;
+      background: #2a1d0a; border: 1px solid #5c4210; color: var(--warn); }
+    .banner.show { display: block; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 16px; }
+    label { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .8px; color: var(--muted); margin: 14px 0 6px; }
+    label:first-child { margin-top: 0; }
+    input, textarea {
+      width: 100%; font: inherit; color: var(--text); background: var(--panel2);
+      border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px; outline: none;
+      -webkit-appearance: none; appearance: none;
+    }
+    input:focus, textarea:focus { border-color: var(--accent); }
+    input[type="range"] {
+      -webkit-appearance: none; appearance: none;
+      height: 28px; padding: 0; border: 0; background: transparent; accent-color: var(--accent);
+    }
+    input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px; background: #2a4a3c; border-radius: 999px;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none;
+      width: 22px; height: 22px; margin-top: -8px; border: 0; border-radius: 50%; background: var(--accent);
+    }
+    input[type="range"]::-moz-range-track { height: 6px; background: #2a4a3c; border: 0; border-radius: 999px; }
+    input[type="range"]::-moz-range-thumb { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--accent); }
+    textarea { min-height: 128px; resize: vertical; }
+    .row { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; color: var(--muted); font-size: 12px; }
+    .btns { display: flex; gap: 10px; margin-top: 16px; }
+    button {
+      flex: 1; font: inherit; font-weight: 650; border: 0; border-radius: 14px; padding: 15px 14px;
+      color: var(--accent-ink); background: var(--accent); cursor: pointer;
+    }
+    button.secondary { background: var(--panel2); color: var(--text); border: 1px solid var(--line); }
+    button.danger { background: var(--danger); color: #2a0707; }
+    button:disabled { opacity: .45; }
+    button:active:not(:disabled) { transform: scale(.985); }
+    input[type=range] { padding: 0; height: 34px; accent-color: var(--accent); background: transparent; border: 0; }
+    .hint { color: var(--muted); font-size: 12.5px; margin-top: 12px; }
+    .list { list-style: none; margin: 0; padding: 0; }
+    .list li { padding: 11px 2px; border-bottom: 1px solid var(--line); font-size: 13.5px; display: flex; gap: 10px; align-items: baseline; }
+    .list li:last-child { border-bottom: 0; }
+    .list li > span:last-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .list li.empty { display: block; }
+    .t { color: var(--muted); font-size: 12px; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+    .k { font-weight: 650; min-width: 60px; }
+    .k.sms { color: var(--accent); } .k.call { color: var(--warn); } .k.hangup { color: var(--muted); }
+    .k.fail, .k.blocked, .k.auth { color: var(--danger); }
+    .empty { color: var(--muted); text-align: center; padding: 26px 8px; font-size: 14px; }
+    nav {
+      position: fixed; left: 0; right: 0; bottom: 0; display: flex; justify-content: center;
+      background: rgba(6, 17, 13, .94); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid var(--line); padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+    }
+    nav .inner { display: flex; gap: 6px; width: 100%; max-width: 560px; }
+    nav button { background: transparent; color: var(--muted); border-radius: 12px; padding: 11px 6px; font-weight: 600; font-size: 14px; }
+    nav button.active { background: var(--panel2); color: var(--accent); }
+    .toast {
+      position: fixed; left: 50%; bottom: calc(86px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px);
+      max-width: 88%; padding: 12px 16px; border-radius: 14px; background: var(--panel2); border: 1px solid var(--line);
+      opacity: 0; pointer-events: none; transition: all .22s ease; font-size: 14px; z-index: 20; text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .toast.ok { border-color: var(--accent); } .toast.err { border-color: var(--danger); color: #ffd4d4; }
+    .view { display: none; } .view.active { display: block; }
+    a { color: var(--accent); text-decoration: none; }
+    .foot { text-align: center; margin-top: 18px; font-size: 12px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <h1>Phone Gateway</h1>
+        <div class="sub">Texts and calls from the iPhone on your server</div>
+      </div>
+      <div id="status" class="pill"><span class="dot"></span><span id="statusText">Checking…</span></div>
+    </header>
+
+    <div id="banner" class="banner"></div>
+
+    <section id="view-text" class="view active">
+      <div class="card">
+        <label for="smsTo">To</label>
+        <input id="smsTo" type="tel" inputmode="tel" autocomplete="off" placeholder="+1 215 555 1234" list="recent" />
+        <datalist id="recent"></datalist>
+        <label for="smsMsg">Message</label>
+        <textarea id="smsMsg" maxlength="480" placeholder="Type your text…"></textarea>
+        <div class="row"><span id="smsHint">Sent from the phone's own SIM</span><span id="smsCount">0 / 480</span></div>
+        <div class="btns"><button id="smsSend">Send text</button></div>
+      </div>
+    </section>
+
+    <section id="view-call" class="view">
+      <div class="card">
+        <label for="callTo">Number to call</label>
+        <input id="callTo" type="tel" inputmode="tel" autocomplete="off" placeholder="+1 215 555 1234" list="recent" />
+        <label for="callSecs">Hang up after <span id="callSecsVal">20</span> seconds</label>
+        <input id="callSecs" type="range" min="5" max="60" step="5" value="20" />
+        <div class="btns">
+          <button id="callGo">Call</button>
+          <button id="callStop" class="danger">Hang up</button>
+        </div>
+        <div class="hint">The phone rings the number, then hangs up on its own. Calls are ring-only: no audio is sent. Only numbers on the phone's allowlist can be called.</div>
+      </div>
+    </section>
+
+    <section id="view-inbox" class="view">
+      <div class="card">
+        <ul id="inboxList" class="list"></ul>
+        <div class="btns"><button id="refreshInbox" class="secondary">Refresh</button></div>
+      </div>
+    </section>
+
+    <section id="view-activity" class="view">
+      <div class="card">
+        <ul id="activityList" class="list"></ul>
+        <div class="btns"><button id="refreshActivity" class="secondary">Refresh</button></div>
+      </div>
+    </section>
+
+    <div class="foot"><a href="/logout">Sign out</a></div>
+  </div>
+
+  <nav>
+    <div class="inner">
+      <button data-view="text" class="active">Text</button>
+      <button data-view="call">Call</button>
+      <button data-view="inbox">Inbox</button>
+      <button data-view="activity">Activity</button>
+    </div>
+  </nav>
+  <div id="toast" class="toast"></div>
+
+  <script>
+  (function () {
+    "use strict";
+    var $ = function (id) { return document.getElementById(id); };
+    var toastTimer = null;
+
+    function toast(msg, kind) {
+      var el = $("toast");
+      el.textContent = msg;
+      el.className = "toast show " + (kind || "");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(function () { el.className = "toast"; }, 3600);
+    }
+
+    function api(method, path, body) {
+      var opt = { method: method, credentials: "same-origin", headers: {} };
+      if (body !== undefined) {
+        opt.headers["Content-Type"] = "application/json";
+        opt.body = JSON.stringify(body);
+      }
+      return fetch(path, opt).then(function (res) {
+        if (res.status === 401) { location.href = "/"; throw new Error("Session expired"); }
+        return res.json().catch(function () { return {}; }).then(function (data) {
+          return { status: res.status, ok: res.ok && data.ok !== false, data: data };
+        });
+      });
+    }
+
+    function errText(r) {
+      return (r && r.data && (r.data.error || r.data.details)) || "Request failed";
+    }
+
+    /* ---- tabs ---- */
+    var tabs = document.querySelectorAll("nav button");
+    function show(name) {
+      Array.prototype.forEach.call(tabs, function (b) { b.classList.toggle("active", b.dataset.view === name); });
+      ["text", "call", "inbox", "activity"].forEach(function (v) {
+        $("view-" + v).classList.toggle("active", v === name);
+      });
+      if (name === "activity") loadActivity();
+      if (name === "inbox") loadInbox();
+      try { sessionStorage.setItem("sms-tab", name); } catch (e) {}
+    }
+    Array.prototype.forEach.call(tabs, function (b) {
+      b.addEventListener("click", function () { show(b.dataset.view); });
+    });
+
+    /* ---- recent numbers ---- */
+    function recents() {
+      try { return JSON.parse(localStorage.getItem("sms-recent") || "[]"); } catch (e) { return []; }
+    }
+    function remember(n) {
+      var list = recents().filter(function (x) { return x !== n; });
+      list.unshift(n);
+      try { localStorage.setItem("sms-recent", JSON.stringify(list.slice(0, 8))); } catch (e) {}
+      renderRecents();
+    }
+    function renderRecents() {
+      var dl = $("recent");
+      dl.textContent = "";
+      recents().forEach(function (n) {
+        var o = document.createElement("option");
+        o.value = n;
+        dl.appendChild(o);
+      });
+    }
+
+    /* ---- status ---- */
+    function setStatus() {
+      api("GET", "/api/sms/status").then(function (r) {
+        var d = r.data || {};
+        var ok = d.gateway === "online";
+        var b = $("banner");
+        if (d.jailbreak) {
+          $("status").className = "pill bad";
+          $("statusText").textContent = "Restarted";
+          b.textContent = d.hint || "Hold Power and Home, release Power, and keep holding Home until the screen stays black.";
+          b.className = "banner show";
+        } else if (d.power === "off") {
+          $("status").className = "pill sleep";
+          $("statusText").textContent = "Asleep";
+          b.textContent = "Wakes when you send a text or place a call.";
+          b.className = "banner show sleep";
+        } else if (d.reason === "charge") {
+          $("status").className = "pill ok";
+          $("statusText").textContent = "Charging";
+          b.textContent = d.battery ? ("Battery " + d.battery + "%. On until the next check.") : "On until the next battery check.";
+          b.className = "banner show sleep";
+        } else if (ok) {
+          $("status").className = "pill ok";
+          $("statusText").textContent = "Phone online";
+          b.className = "banner";
+        } else {
+          $("status").className = "pill bad";
+          $("statusText").textContent = "Phone offline";
+          b.textContent = d.hint || "The phone gateway is not reachable right now.";
+          b.className = "banner show";
+        }
+      }).catch(function () {
+        $("status").className = "pill bad";
+        $("statusText").textContent = "Unreachable";
+      });
+    }
+
+    /* ---- text ---- */
+    var smsMsg = $("smsMsg");
+    smsMsg.addEventListener("input", function () {
+      $("smsCount").textContent = smsMsg.value.length + " / 480";
+    });
+    $("smsSend").addEventListener("click", function () {
+      var to = $("smsTo").value.trim();
+      var message = smsMsg.value;
+      if (!to) { toast("Enter a phone number", "err"); return; }
+      if (!message.trim()) { toast("Type a message first", "err"); return; }
+      var btn = $("smsSend");
+      btn.disabled = true; btn.textContent = "Waking phone…";
+      api("POST", "/api/sms/send", { to: to, message: message }).then(function (r) {
+        if (r.ok) {
+          toast("Queued to " + (r.data.to || to), "ok");
+          remember(r.data.to || to);
+          smsMsg.value = ""; $("smsCount").textContent = "0 / 480";
+        } else {
+          toast(errText(r), "err");
+        }
+      }).catch(function (e) { toast(String(e.message || e), "err"); })
+        .then(function () { btn.disabled = false; btn.textContent = "Send text"; });
+    });
+
+    /* ---- call ---- */
+    var secs = $("callSecs");
+    secs.addEventListener("input", function () { $("callSecsVal").textContent = secs.value; });
+    $("callGo").addEventListener("click", function () {
+      var to = $("callTo").value.trim();
+      if (!to) { toast("Enter a phone number", "err"); return; }
+      if (!window.confirm("Place a call to " + to + " for " + secs.value + " seconds?")) return;
+      var btn = $("callGo");
+      btn.disabled = true; btn.textContent = "Waking phone…";
+      api("POST", "/api/sms/call", { to: to, seconds: parseInt(secs.value, 10) }).then(function (r) {
+        if (r.ok) { toast("Dialing " + (r.data.to || to), "ok"); remember(r.data.to || to); }
+        else { toast(errText(r), "err"); }
+      }).catch(function (e) { toast(String(e.message || e), "err"); })
+        .then(function () { btn.disabled = false; btn.textContent = "Call"; });
+    });
+    $("callStop").addEventListener("click", function () {
+      api("POST", "/api/sms/hangup", {}).then(function (r) {
+        toast(r.ok ? "Hang up requested" : errText(r), r.ok ? "ok" : "err");
+      }).catch(function (e) { toast(String(e.message || e), "err"); });
+    });
+
+    /* ---- activity ---- */
+    function classify(line) {
+      var m = /^(\S+)\s+(.*)$/.exec(line);
+      var time = "";
+      if (m) {
+        var hm = m[1].match(/(\d{2}:\d{2})/);
+        time = hm ? hm[1] : m[1].replace(/^\d{4}-\d{2}-\d{2}T/, "").slice(0, 8);
+      }
+      var text = m ? m[2] : line;
+      var kind = "sms";
+      if (/^call blocked|auth invalid/.test(text)) kind = "blocked";
+      else if (/^call/.test(text)) kind = "call";
+      else if (/^hangup/.test(text)) kind = "hangup";
+      else if (/failed/.test(text)) kind = "fail";
+      return { time: time, text: text, kind: kind };
+    }
+    function loadActivity() {
+      api("GET", "/api/sms/activity").then(function (r) {
+        var ul = $("activityList");
+        ul.textContent = "";
+        var lines = ((r.data && r.data.api) || []).slice().reverse();
+        if (!lines.length) {
+          var empty = document.createElement("li");
+          empty.className = "empty";
+          empty.textContent = "No activity yet";
+          ul.appendChild(empty);
+          return;
+        }
+        lines.forEach(function (line) {
+          var c = classify(line);
+          var li = document.createElement("li");
+          var t = document.createElement("span"); t.className = "t"; t.textContent = c.time;
+          var k = document.createElement("span"); k.className = "k " + c.kind;
+          k.textContent = c.kind === "sms" ? "Text" : c.kind.charAt(0).toUpperCase() + c.kind.slice(1);
+          var d = document.createElement("span"); d.textContent = c.text;
+          li.appendChild(t); li.appendChild(k); li.appendChild(d);
+          ul.appendChild(li);
+        });
+      }).catch(function () { toast("Could not load activity", "err"); });
+    }
+    $("refreshActivity").addEventListener("click", loadActivity);
+
+    function loadInbox() {
+      var ul = $("inboxList");
+      ul.textContent = "";
+      var wait = document.createElement("li");
+      wait.className = "empty";
+      wait.textContent = "Loading texts from the phone…";
+      ul.appendChild(wait);
+      api("GET", "/api/sms/inbox").then(function (r) {
+        ul.textContent = "";
+        var d = r.data || {};
+        if (d.ok === false) {
+          var err = document.createElement("li");
+          err.className = "empty";
+          err.textContent = d.error || "Could not read texts from the phone";
+          ul.appendChild(err);
+          return;
+        }
+        var msgs = d.messages || [];
+        if (!msgs.length) {
+          var empty = document.createElement("li");
+          empty.className = "empty";
+          empty.textContent = "No incoming texts yet";
+          ul.appendChild(empty);
+          return;
+        }
+        msgs.forEach(function (m) {
+          var li = document.createElement("li");
+          var t = document.createElement("span"); t.className = "t";
+          t.textContent = (m.time || "").replace("T", " ").slice(5, 16);
+          var k = document.createElement("span"); k.className = "k";
+          k.textContent = m.from || "Unknown";
+          var body = document.createElement("span"); body.textContent = m.text || "";
+          li.appendChild(t); li.appendChild(k); li.appendChild(body);
+          ul.appendChild(li);
+        });
+      }).catch(function () {
+        ul.textContent = "";
+        var li = document.createElement("li");
+        li.className = "empty";
+        li.textContent = "Could not load texts";
+        ul.appendChild(li);
+      });
+    }
+    $("refreshInbox").addEventListener("click", loadInbox);
+
+    /* ---- boot ---- */
+    renderRecents();
+    var saved = null;
+    try { saved = sessionStorage.getItem("sms-tab"); } catch (e) {}
+    if (saved && ["text", "call", "activity"].indexOf(saved) >= 0) show(saved);
+    setStatus();
+    setInterval(setStatus, 20000);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) setStatus(); });
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/static/sms-app-sw.js?v=1", { scope: "/static/" }).catch(function () {});
+    }
+  })();
+  </script>
+</body>
+</html>

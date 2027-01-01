@@ -1,0 +1,10 @@
+[Unit]
+Description=Check iPhone battery and charge if it is under 30%%
+After=usbmuxd.service
+Wants=usbmuxd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/iphone-charge-limit.sh charge-check
+TimeoutStartSec=120
+Nice=10

@@ -1,0 +1,7 @@
+[Unit]
+Description=Pass the rack USB HDMI adapter through to the display VM
+After=pve-guests.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/attach-rack-display-usb.sh

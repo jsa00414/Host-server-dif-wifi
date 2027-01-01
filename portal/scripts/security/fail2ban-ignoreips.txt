@@ -1,0 +1,12 @@
+# fail2ban ignoreip seed — copied to /opt/servermanager/panel/fail2ban-ignoreips.txt
+127.0.0.1/8
+10.0.0.0/8
+172.16.0.0/12
+192.168.0.0/16
+# Cursor Cloud Agent egress (update when lockouts recur)
+52.2.87.232
+54.235.250.208
+54.235.254.240
+34.196.70.24
+100.52.140.165
+100.55.198.211

@@ -1,0 +1,559 @@
+diff --git a/dkms.conf b/dkms.conf
+index c7a422f..0576a1b 100644
+--- a/dkms.conf
++++ b/dkms.conf
+@@ -1,7 +1,7 @@
+ PACKAGE_NAME="ms912x"
+ PACKAGE_VERSION="0.1"
+-CLEAN="make clean"
+-MAKE="make all"
++CLEAN="make clean KVER=${kernelver}"
++MAKE="make all KVER=${kernelver}"
+ BUILT_MODULE_NAME[0]="ms912x"
+ BUILT_MODULE_LOCATION[0]=""
+ DEST_MODULE_LOCATION[0]="/kernel/drivers/gpu/drm/"
+diff --git a/ms912x.h b/ms912x.h
+index 73d4f32..d12bd8e 100644
+--- a/ms912x.h
++++ b/ms912x.h
+@@ -32,6 +32,9 @@
+ 
+ #define MS912X_REQ_TYPE_WRITE_6_BYTES	0xa6
+ #define MS912X_REQ_TYPE_READ_BYTE	0xb5
++#define MS912X_REQ_TYPE_WRITE_BYTE	0xb6
++#define MS913X_REG_HDMITX_MUTE		0xfb07
++#define MS913X_HDMITX_MUTE_VIDEO	0x02
+ #define MS912X_REQ_TYPE_READ_FLASH	0xf5
+ 
+ #define MS912X_REG_VIDEO_PORT		0x0031
+@@ -84,6 +87,7 @@ struct ms912x_usb_request {
+ 	struct timer_list timer;
+ 	struct completion done;
+ 	__le32 *line_buffer;
++	void *chunk_buffer;
+ };
+ 
+ struct ms912x_mode {
+@@ -126,6 +130,11 @@ struct ms912x_device {
+ 	unsigned int num_custom_modes;
+ 
+ 	struct drm_rect update_rect;
++	bool is_ms913x;
++	bool video_started;
++	bool keepalive_on;
++	unsigned long last_update;
++	struct delayed_work keepalive_work;
+ 
+ 	/* Double buffer to allow memcpy and transfer
+ 	 * to happen in parallel
+@@ -202,6 +211,8 @@ int ms912x_set_resolution(struct ms912x_device *ms912x,
+ 			  const struct ms912x_mode *mode);
+ 
+ int ms912x_power_on(struct ms912x_device *ms912x);
++int ms912x_start_video(struct ms912x_device *ms912x);
++void ms912x_keepalive_work(struct work_struct *work);
+ int ms912x_power_off(struct ms912x_device *ms912x);
+ 
+ int ms912x_fb_send_rect(struct drm_framebuffer *fb,
+diff --git a/ms912x_drv.c b/ms912x_drv.c
+index fae74f0..bc1378b 100644
+--- a/ms912x_drv.c
++++ b/ms912x_drv.c
+@@ -65,6 +65,7 @@ static struct drm_driver driver = {
+ 
+ 	.name = DRIVER_NAME,
+ 	.desc = DRIVER_DESC,
++	.date = "20261229",
+ 	.major = DRIVER_MAJOR,
+ 	.minor = DRIVER_MINOR,
+ };
+@@ -149,12 +150,6 @@ static void ms912x_crtc_atomic_enable(struct drm_crtc *crtc,
+ 	const struct ms912x_mode *ms_mode;
+ 	int ret;
+ 
+-	ret = ms912x_power_on(ms912x);
+-	if (ret) {
+-		drm_err(dev, "failed to power on display: %d\n", ret);
+-		return;
+-	}
+-
+ 	ms_mode = ms912x_get_mode(ms912x, &crtc_state->mode);
+ 	if (!ms_mode) {
+ 		drm_err(dev, "unsupported mode passed to CRTC enable\n");
+@@ -162,8 +157,14 @@ static void ms912x_crtc_atomic_enable(struct drm_crtc *crtc,
+ 	}
+ 
+ 	ret = ms912x_set_resolution(ms912x, ms_mode);
+-	if (ret)
++	if (ret) {
+ 		drm_err(dev, "failed to set display mode: %d\n", ret);
++		return;
++	}
++
++	ms912x->requests[1].transfer_len = 0;
++	WRITE_ONCE(ms912x->keepalive_on, true);
++	schedule_delayed_work(&ms912x->keepalive_work, msecs_to_jiffies(2000));
+ }
+ 
+ static void ms912x_cancel_transfer_work(struct ms912x_device *ms912x)
+@@ -185,6 +186,8 @@ static void ms912x_crtc_atomic_disable(struct drm_crtc *crtc,
+ 	struct ms912x_device *ms912x = to_ms912x(dev);
+ 	int ret;
+ 
++	WRITE_ONCE(ms912x->keepalive_on, false);
++	cancel_delayed_work_sync(&ms912x->keepalive_work);
+ 	ms912x_cancel_transfer_work(ms912x);
+ 	ret = ms912x_power_off(ms912x);
+ 	if (ret && ret != -ENODEV)
+@@ -207,24 +210,14 @@ ms912x_crtc_mode_valid(struct drm_crtc *crtc,
+ static int ms912x_plane_atomic_check(struct drm_plane *plane,
+ 				     struct drm_atomic_state *state)
+ {
+-	struct drm_plane_state *old_plane_state;
+ 	struct drm_plane_state *new_plane_state;
+ 	struct drm_crtc_state *crtc_state = NULL;
+ 
+-	old_plane_state = drm_atomic_get_old_plane_state(state, plane);
+ 	new_plane_state = drm_atomic_get_new_plane_state(state, plane);
+ 	if (new_plane_state->crtc)
+ 		crtc_state = drm_atomic_get_new_crtc_state(state,
+ 							   new_plane_state->crtc);
+ 
+-	/*
+-	 * A mode set does change how the device interprets the framebuffer
+-	 * so ask for a full plane update for the first frame after one.
+-	 */
+-	new_plane_state->ignore_damage_clips =
+-		old_plane_state->fb != new_plane_state->fb ||
+-		(crtc_state && drm_atomic_crtc_needs_modeset(crtc_state));
+-
+ 	return drm_atomic_helper_check_plane_state(new_plane_state, crtc_state,
+ 						   DRM_PLANE_NO_SCALING,
+ 						   DRM_PLANE_NO_SCALING,
+@@ -271,22 +264,24 @@ static void ms912x_plane_atomic_update(struct drm_plane *plane,
+ 	if (drm_atomic_crtc_needs_modeset(new_crtc_state))
+ 		ms912x_clear_rect(&ms912x->update_rect);
+ 
+-	if (drm_atomic_helper_damage_merged(old_plane_state, new_plane_state,
+-					    &current_rect)) {
+-		/*
+-		 * The device double buffers, so we need to send the update
+-		 * rects of the last two frames.
+-		 */
+-		ms912x_merge_rects(&rect, &current_rect, &ms912x->update_rect);
+-		if (ms912x_fb_send_rect(new_plane_state->fb,
+-					&shadow_plane_state->data[0], &rect)) {
+-			/* In case of error, merge the rects to update later */
+-			ms912x_merge_rects(&ms912x->update_rect,
+-					   &ms912x->update_rect, &rect);
+-		} else {
+-			ms912x->update_rect = current_rect;
+-		}
++	if (old_plane_state->fb != new_plane_state->fb ||
++	    !ms912x->video_started ||
++	    drm_atomic_crtc_needs_modeset(new_crtc_state)) {
++		drm_rect_init(&current_rect, 0, 0, new_plane_state->fb->width,
++			      new_plane_state->fb->height);
++	} else if (!drm_atomic_helper_damage_merged(old_plane_state,
++						    new_plane_state,
++						    &current_rect)) {
++		return;
+ 	}
++	rect = current_rect;
++	if (ms912x->update_rect.x2 > ms912x->update_rect.x1)
++		ms912x_merge_rects(&rect, &current_rect, &ms912x->update_rect);
++	if (ms912x_fb_send_rect(new_plane_state->fb,
++				&shadow_plane_state->data[0], &rect))
++		ms912x->update_rect = rect;
++	else
++		ms912x_clear_rect(&ms912x->update_rect);
+ }
+ 
+ static const struct drm_crtc_helper_funcs ms912x_crtc_helper_funcs = {
+@@ -371,12 +366,10 @@ static int ms912x_usb_probe(struct usb_interface *interface,
+ 	dev->mode_config.funcs = &ms912x_mode_config_funcs;
+ 	dev->mode_config.helper_private = &ms912x_mode_config_helper_funcs;
+ 
+-	/* This stops weird behavior in the device */
+-	ret = ms912x_set_resolution(ms912x, &ms912x_mode_list[0]);
+-	if (ret)
+-		return ret;
++	ms912x->is_ms913x = id->idVendor == 0x345f;
+ 
+ 	ms912x->workqueue = system_long_wq;
++	INIT_DELAYED_WORK(&ms912x->keepalive_work, ms912x_keepalive_work);
+ 
+ 	ret = ms912x_init_request(ms912x, &ms912x->requests[0],
+ 				  MS912X_MAX_TRANSFER_LEN);
+@@ -451,6 +444,8 @@ static void ms912x_usb_disconnect(struct usb_interface *interface)
+ 	drm_kms_helper_poll_fini(dev);
+ 	drm_dev_unplug(dev);
+ 	drm_atomic_helper_shutdown(dev);
++	WRITE_ONCE(ms912x->keepalive_on, false);
++	cancel_delayed_work_sync(&ms912x->keepalive_work);
+ 	ms912x_cancel_transfer_work(ms912x);
+ 	ms912x_free_request(&ms912x->requests[0]);
+ 	ms912x_free_request(&ms912x->requests[1]);
+diff --git a/ms912x_registers.c b/ms912x_registers.c
+index 07fdfcb..6b41965 100644
+--- a/ms912x_registers.c
++++ b/ms912x_registers.c
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ 
+ #include <asm/byteorder.h>
++#include <linux/delay.h>
+ #include <linux/hid.h>
+ #include <linux/mutex.h>
+ #include <linux/string.h>
+@@ -289,6 +290,63 @@ static int ms912x_write_6_bytes(struct ms912x_device *ms912x,
+ 	return ret;
+ }
+ 
++static int ms912x_cmd(struct ms912x_device *ms912x, u8 cmd, u8 value)
++{
++	u8 data[6] = { value };
++
++	return ms912x_write_6_bytes(ms912x, cmd, data);
++}
++
++static int ms912x_write_byte(struct ms912x_device *ms912x, u16 address, u8 value)
++{
++	struct ms912x_request request = { 0 };
++	struct usb_device *usb_dev = interface_to_usbdev(ms912x->intf);
++	int idx, ret;
++
++	if (!drm_dev_enter(&ms912x->drm, &idx))
++		return -ENODEV;
++
++	request.type = MS912X_REQ_TYPE_WRITE_BYTE;
++	request.addr = cpu_to_be16(address);
++	request.data[0] = value;
++
++	mutex_lock(&ms912x->ctrl_lock);
++	ret = usb_control_msg_send(usb_dev, 0, HID_REQ_SET_REPORT,
++				   USB_DIR_OUT | USB_TYPE_CLASS |
++					   USB_RECIP_INTERFACE,
++				   0x0300, 0, &request, sizeof(request),
++				   USB_CTRL_SET_TIMEOUT, GFP_KERNEL);
++	mutex_unlock(&ms912x->ctrl_lock);
++	drm_dev_exit(idx);
++	return ret;
++}
++
++static int ms912x_set_screen(struct ms912x_device *ms912x, bool on)
++{
++	int value;
++
++	if (!ms912x->is_ms913x || ms912x->port_type != MS912X_VIDEO_PORT_HDMI)
++		return 0;
++
++	value = ms912x_read_byte(ms912x, MS913X_REG_HDMITX_MUTE);
++	if (value < 0)
++		return value;
++	if (on)
++		value &= ~MS913X_HDMITX_MUTE_VIDEO;
++	else
++		value |= MS913X_HDMITX_MUTE_VIDEO;
++	return ms912x_write_byte(ms912x, MS913X_REG_HDMITX_MUTE, value);
++}
++
++int ms912x_start_video(struct ms912x_device *ms912x)
++{
++	int ret = ms912x_cmd(ms912x, MS912X_CMD_OUTPUT_ENABLE, 1);
++
++	if (ret < 0)
++		return ret;
++	return ms912x_set_screen(ms912x, true);
++}
++
+ int ms912x_power_on(struct ms912x_device *ms912x)
+ {
+ 	u8 data[6];
+@@ -304,47 +362,50 @@ int ms912x_power_off(struct ms912x_device *ms912x)
+ {
+ 	u8 data[6];
+ 
++	ms912x_cmd(ms912x, MS912X_CMD_UNKNOWN2, 0);
++	ms912x_cmd(ms912x, MS912X_CMD_OUTPUT_ENABLE, 0);
++	ms912x_set_screen(ms912x, false);
++
+ 	memset(data, 0, sizeof(data));
++	data[1] = 0x02;
+ 
+ 	return ms912x_write_6_bytes(ms912x, MS912X_CMD_POWER, data);
+ }
+ 
++/* Sequence from the MacroSilicon vendor driver. Video stays muted until
++ * the first frame has been sent.
++ */
+ int ms912x_set_resolution(struct ms912x_device *ms912x,
+ 			  const struct ms912x_mode *mode)
+ {
+ 	int ret;
+-	u8 data[6];
+ 	struct ms912x_resolution_request resolution_request;
+ 	struct ms912x_mode_request mode_request;
+-
+ 	int width = mode->width;
+ 	int height = mode->height;
+-	int mode_num = mode->mode;
+ 
+-	/* Sequence obtained from Windows USB captures */
+-	memset(data, 0, sizeof(data));
+-	data[0] = 0;
+-	ret = ms912x_write_6_bytes(ms912x, MS912X_CMD_UNKNOWN2, data);
++	ms912x->video_started = false;
++
++	ret = ms912x_cmd(ms912x, MS912X_CMD_UNKNOWN2, 0);
+ 	if (ret < 0)
+ 		return ret;
+-
+-	ret = ms912x_read_byte(ms912x, MS912X_REG_MODE_SEQUENCE_0);
++	ret = ms912x_cmd(ms912x, MS912X_CMD_OUTPUT_ENABLE, 0);
+ 	if (ret < 0)
+ 		return ret;
+-	ret = ms912x_read_byte(ms912x, MS912X_REG_MODE_SEQUENCE_1);
++	ret = ms912x_set_screen(ms912x, false);
+ 	if (ret < 0)
+ 		return ret;
+-	ret = ms912x_read_byte(ms912x, MS912X_REG_MODE_SEQUENCE_2);
++	msleep(50);
++
++	ret = ms912x_power_on(ms912x);
+ 	if (ret < 0)
+ 		return ret;
++	msleep(50);
+ 
+-	memset(data, 0, sizeof(data));
+-	data[0] = 0x03;
+-	ret = ms912x_write_6_bytes(ms912x, MS912X_CMD_UNKNOWN1, data);
++	ret = ms912x_cmd(ms912x, MS912X_CMD_UNKNOWN1, 0x03);
+ 	if (ret < 0)
+ 		return ret;
+ 
+-	/* Write resolution */
+ 	resolution_request.width = cpu_to_be16(width);
+ 	resolution_request.height = cpu_to_be16(height);
+ 	resolution_request.pixel_format = MS912X_PIXFMT_UYVY;
+@@ -354,8 +415,7 @@ int ms912x_set_resolution(struct ms912x_device *ms912x,
+ 	if (ret < 0)
+ 		return ret;
+ 
+-	/* Write mode */
+-	mode_request.mode = mode_num;
++	mode_request.mode = mode->mode;
+ 	mode_request.pixel_format = 0x01;
+ 	mode_request.width = cpu_to_be16(width);
+ 	mode_request.height = cpu_to_be16(height);
+@@ -363,17 +423,13 @@ int ms912x_set_resolution(struct ms912x_device *ms912x,
+ 	if (ret < 0)
+ 		return ret;
+ 
+-	memset(data, 0, sizeof(data));
+-	data[0] = 1;
+-	ret = ms912x_write_6_bytes(ms912x, MS912X_CMD_UNKNOWN2, data);
++	ret = ms912x_cmd(ms912x, MS912X_CMD_UNKNOWN2, 1);
+ 	if (ret < 0)
+ 		return ret;
++	msleep(50);
+ 
+-	memset(data, 0, sizeof(data));
+-	data[0] = 1;
+-	ret = ms912x_write_6_bytes(ms912x, MS912X_CMD_OUTPUT_ENABLE, data);
++	ret = ms912x_cmd(ms912x, MS912X_CMD_OUTPUT_ENABLE, 0);
+ 	if (ret < 0)
+ 		return ret;
+-
+-	return 0;
++	return ms912x_set_screen(ms912x, false);
+ }
+diff --git a/ms912x_transfer.c b/ms912x_transfer.c
+index 652a2da..51aa62e 100644
+--- a/ms912x_transfer.c
++++ b/ms912x_transfer.c
+@@ -31,38 +31,56 @@ static void ms912x_request_timeout(struct timer_list *t)
+ 	usb_sg_cancel(&request->sgr);
+ }
+ 
++#define MS912X_CHUNK_SIZE (64 * 1024)
++
+ static void ms912x_request_work(struct work_struct *work)
+ {
+ 	struct ms912x_usb_request *request =
+ 		container_of(work, struct ms912x_usb_request, work);
+ 	struct ms912x_device *ms912x = request->ms912x;
+ 	struct usb_device *usbdev = interface_to_usbdev(ms912x->intf);
+-	struct usb_sg_request *sgr = &request->sgr;
+-	struct sg_table *transfer_sgt = &request->transfer_sgt;
+-	int idx, ret;
++	size_t offset = 0;
++	int idx, ret = 0, len, sent;
++	bool resent = false;
+ 
+ 	if (!drm_dev_enter(&ms912x->drm, &idx)) {
+ 		ret = -ENODEV;
+ 		goto complete;
+ 	}
+ 
+-	ret = usb_sg_init(sgr, usbdev, ms912x->bulk_pipe, 0, transfer_sgt->sgl,
+-			  transfer_sgt->nents, request->transfer_len,
+-			  GFP_KERNEL);
+-	if (ret)
+-		goto dev_exit;
++resend:
++	while (offset < request->transfer_len) {
++		len = min_t(size_t, MS912X_CHUNK_SIZE,
++			    request->transfer_len - offset);
++		memcpy(request->chunk_buffer, request->transfer_buffer + offset,
++		       len);
++		ret = usb_bulk_msg(usbdev, ms912x->bulk_pipe,
++				   request->chunk_buffer, len, &sent, 2000);
++		if (!ret && sent != len)
++			ret = -EIO;
++		if (ret)
++			break;
++		offset += len;
++	}
+ 
+-	mod_timer(&request->timer, jiffies + msecs_to_jiffies(5000));
+-	usb_sg_wait(sgr);
++	/* The adapter expects a zero-length packet after every update. */
++	if (!ret)
++		ret = usb_bulk_msg(usbdev, ms912x->bulk_pipe,
++				   request->chunk_buffer, 0, &sent, 2000);
+ 
+-	if (!del_timer_sync(&request->timer))
+-		ret = -ETIMEDOUT;
+-	else if (sgr->status < 0)
+-		ret = sgr->status;
+-	else if (sgr->bytes != request->transfer_len)
+-		ret = -EIO;
++	if (!ret && !ms912x->video_started) {
++		ret = ms912x_start_video(ms912x);
++		if (!ret)
++			ms912x->video_started = true;
++	}
++
++	/* The adapter double buffers, so write each update to both buffers. */
++	if (!ret && !resent) {
++		resent = true;
++		offset = 0;
++		goto resend;
++	}
+ 
+-dev_exit:
+ 	drm_dev_exit(idx);
+ complete:
+ 	if (ret < 0 && ret != -ENODEV)
+@@ -77,6 +95,8 @@ void ms912x_free_request(struct ms912x_usb_request *request)
+ 		return;
+ 
+ 	del_timer_sync(&request->timer);
++	kfree(request->chunk_buffer);
++	request->chunk_buffer = NULL;
+ 	kvfree(request->line_buffer);
+ 	sg_free_table(&request->transfer_sgt);
+ 	vfree(request->transfer_buffer);
+@@ -119,6 +139,12 @@ int ms912x_init_request(struct ms912x_device *ms912x,
+ 		ret = -ENOMEM;
+ 		goto err_sg_free;
+ 	}
++	request->chunk_buffer = kmalloc(MS912X_CHUNK_SIZE, GFP_KERNEL);
++	if (!request->chunk_buffer) {
++		kvfree(line_buffer);
++		ret = -ENOMEM;
++		goto err_sg_free;
++	}
+ 	request->transfer_buffer = data;
+ 	request->line_buffer = line_buffer;
+ 	request->ms912x = ms912x;
+@@ -251,18 +277,21 @@ int ms912x_fb_send_rect(struct drm_framebuffer *fb,
+ 	int x, width;
+ 
+ 	/* UYVY stores pixels in pairs. Expand damage to a complete pair. */
+-	x = ALIGN_DOWN(rect->x1, 2);
+-	width = min_t(int, ALIGN(rect->x2, 2), fb->width) - x;
++	x = ALIGN_DOWN(rect->x1, 4);
++	width = min_t(int, ALIGN(rect->x2, 4), fb->width) - x;
+ 	rect->x1 = x;
+ 	rect->x2 = x + width;
++	rect->y1 = ALIGN_DOWN(rect->y1, 2);
++	rect->y2 = min_t(int, ALIGN(rect->y2, 2), fb->height);
+ 	current_request = &ms912x->requests[ms912x->current_request];
+ 
+ 	if (!drm_dev_enter(drm, &idx))
+ 		return -ENODEV;
+ 
+-	/* Transfer buffer still in use, drop this frame. */
++	/* Keep one update in flight so frames reach the adapter in order. */
++	current_request = &ms912x->requests[0];
+ 	if (!wait_for_completion_timeout(&current_request->done,
+-					 msecs_to_jiffies(10))) {
++					 msecs_to_jiffies(2000))) {
+ 		ret = -ETIMEDOUT;
+ 		goto dev_exit;
+ 	}
+@@ -276,6 +305,31 @@ int ms912x_fb_send_rect(struct drm_framebuffer *fb,
+ 
+ 	drm_gem_fb_end_cpu_access(fb, DMA_FROM_DEVICE);
+ 
++	/* Mirror the update into a full frame kept for idle refreshes. */
++	{
++		struct ms912x_usb_request *full = &ms912x->requests[1];
++		struct ms912x_frame_update_header *header = full->transfer_buffer;
++		size_t stride = fb->width * 2;
++		u8 *src = current_request->transfer_buffer + sizeof(*header);
++		u8 *dst = full->transfer_buffer + sizeof(*header);
++		u32 dims = ((fb->width & 0xfff) << 12) | (fb->height & 0xfff);
++		int row;
++
++		header->marker = cpu_to_be16(0xff00);
++		memset(header->position, 0, sizeof(header->position));
++		header->dimensions[0] = dims >> 16;
++		header->dimensions[1] = dims >> 8;
++		header->dimensions[2] = dims;
++		for (row = rect->y1; row < rect->y2; row++) {
++			memcpy(dst + row * stride + x * 2, src, width * 2);
++			src += width * 2;
++		}
++		memcpy(dst + stride * fb->height, ms912x_end_of_buffer,
++		       sizeof(ms912x_end_of_buffer));
++		full->transfer_len = stride * fb->height + MS912X_FRAME_OVERHEAD;
++		ms912x->last_update = jiffies;
++	}
++
+ 	current_request->transfer_len =
+ 		width * 2 * drm_rect_height(rect) + MS912X_FRAME_OVERHEAD;
+ 	queue_work(ms912x->workqueue, &current_request->work);
+@@ -288,3 +342,30 @@ dev_exit:
+ 	drm_dev_exit(idx);
+ 	return ret;
+ }
++
++/* The adapter drops its output when frames stop arriving. */
++void ms912x_keepalive_work(struct work_struct *work)
++{
++	struct ms912x_device *ms912x =
++		container_of(to_delayed_work(work), struct ms912x_device,
++			     keepalive_work);
++	struct ms912x_usb_request *active = &ms912x->requests[0];
++	struct ms912x_usb_request *full = &ms912x->requests[1];
++
++	if (!READ_ONCE(ms912x->keepalive_on))
++		return;
++
++	if (try_wait_for_completion(&active->done)) {
++		if (full->transfer_len &&
++		    time_after_eq(jiffies,
++				  ms912x->last_update + msecs_to_jiffies(2000))) {
++			try_wait_for_completion(&full->done);
++			ms912x_request_work(&full->work);
++			ms912x->last_update = jiffies;
++		}
++		complete(&active->done);
++	}
++	if (READ_ONCE(ms912x->keepalive_on))
++		schedule_delayed_work(&ms912x->keepalive_work,
++				      msecs_to_jiffies(1000));
++}
