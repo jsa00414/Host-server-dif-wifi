@@ -115,7 +115,13 @@ ensure_ct_bind() {
   echo "ct: restarting CT ${CTID} to remount mp1"
   pct stop "$CTID" || true
   sleep 2
-  pct start "$CTID"
+  # Starting the container fails while the NAS automount cannot reach the share.
+  if [[ -x /usr/local/sbin/plex-ct-autostart.sh ]]; then
+    /usr/local/sbin/plex-ct-autostart.sh || true
+  fi
+  if ! pct status "$CTID" 2>/dev/null | grep -q running; then
+    pct start "$CTID"
+  fi
   local i
   for i in $(seq 1 40); do
     pct status "$CTID" 2>/dev/null | grep -q running && break
